@@ -93,7 +93,9 @@ function createMapStore() {
 			if (state.map && state.view) {
 				state.view.fit(extent, {
 					size: state.map.getSize(),
-					padding
+					padding,
+					duration: 500,
+					maxZoom: 14
 				});
 			}
 		},

@@ -3,7 +3,7 @@
 	import { mapStore, mapReady } from '$lib/stores/mapStore';
 	import { componentsConfig } from '$lib/stores/configStore';
 	import { searchStore, parseWKT, type SearchResult } from '$lib/stores/searchStore';
-	import { catalogItems, catalogStore } from '$lib/stores/catalogStore';
+	import { catalogItems, catalogStore, type CatalogItem } from '$lib/stores/catalogStore';
 	import { sidebarIsOpen, SIDEBAR_WIDTH } from '$lib/stores/sidebarStore';
 	import { Vector as VectorSource } from 'ol/source';
 	import { Vector as VectorLayer } from 'ol/layer';
@@ -34,6 +34,19 @@
 			item.abstract.toLowerCase().includes(q)
 		);
 	});
+
+	/**
+	 * The dropdown as one navigable list, in the order it is drawn, so
+	 * `highlightedIndex` reaches the catalog entries as well as the addresses.
+	 */
+	type NavItem =
+		| { kind: 'result'; result: SearchResult }
+		| { kind: 'catalog'; item: CatalogItem };
+
+	let navItems: NavItem[] = $derived([
+		...$searchStore.results.map((result): NavItem => ({ kind: 'result', result })),
+		...catalogMatches.map((item): NavItem => ({ kind: 'catalog', item }))
+	]);
 
 	let map: Map | null = null;
 	let resultSource: VectorSource | null = null;
@@ -134,7 +147,7 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		if (!isOpen || $searchStore.results.length === 0) {
+		if (!isOpen || navItems.length === 0) {
 			if (e.key === 'Escape') {
 				inputElement?.blur();
 			}
@@ -144,7 +157,7 @@
 		switch (e.key) {
 			case 'ArrowDown':
 				e.preventDefault();
-				highlightedIndex = Math.min(highlightedIndex + 1, $searchStore.results.length - 1);
+				highlightedIndex = Math.min(highlightedIndex + 1, navItems.length - 1);
 				break;
 			case 'ArrowUp':
 				e.preventDefault();
@@ -153,9 +166,11 @@
 			case 'Enter':
 				e.preventDefault();
 				if (highlightedIndex >= 0) {
-					selectResult($searchStore.results[highlightedIndex]);
+					activate(navItems[highlightedIndex]);
 				} else if ($searchStore.results.length > 0) {
-					// Select best match or first result
+					// Select best match or first result. Only addresses, never a
+					// catalog entry: pressing Enter without a choice must not
+					// switch a layer on.
 					const bestMatch = $searchStore.results.find((r) => r.sml === 1);
 					selectResult(bestMatch || $searchStore.results[0]);
 				}
@@ -164,6 +179,14 @@
 				isOpen = false;
 				inputElement?.blur();
 				break;
+		}
+	}
+
+	function activate(entry: NavItem) {
+		if (entry.kind === 'result') {
+			selectResult(entry.result);
+		} else {
+			handleCatalogToggle(entry.item.name);
 		}
 	}
 
@@ -258,7 +281,7 @@
 			onkeydown={handleKeydown}
 			role="combobox"
 			aria-label="Adresse suchen"
-			aria-expanded={isOpen && $searchStore.results.length > 0}
+			aria-expanded={isOpen && hasAnyResults}
 			aria-controls="search-results"
 			aria-autocomplete="list"
 		/>
@@ -306,15 +329,20 @@
 
 			{#if catalogMatches.length > 0}
 				{#if $searchStore.results.length > 0}
-					<li class="search-section-divider">
+					<li class="search-section-divider" role="presentation">
 						<span>Katalog</span>
 					</li>
 				{/if}
-				{#each catalogMatches as item (item.name)}
+				{#each catalogMatches as item, index (item.name)}
+					{@const navIndex = $searchStore.results.length + index}
 					<li
 						class="search-result-item catalog-result"
 						class:active={item.active}
+						class:highlighted={navIndex === highlightedIndex}
+						role="option"
+						aria-selected={navIndex === highlightedIndex}
 						onmousedown={() => handleCatalogToggle(item.name)}
+						onmouseenter={() => (highlightedIndex = navIndex)}
 					>
 						<svg class="result-icon catalog-icon" viewBox="0 0 24 24" fill="currentColor">
 							<path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9H9V9h10v2zm-4 4H9v-2h6v2zm4-8H9V5h10v2z" />

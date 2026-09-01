@@ -67,12 +67,17 @@
 	<!--
 		`showGroup: false` means the group is presented as a plain layer entry
 		rather than as a group - documented for single-layer groups, which is
-		where it is used. The layers still appear; only the group line (expand
-		arrow, group visibility toggle, title) is left out.
+		where it is used. The layer takes the group line's place, so it is drawn
+		like one: no expand arrow, and its title toggles the layer rather than
+		expanding anything.
 	-->
 	<div class="layer-group ungrouped">
 		{#each group.layers as layer (layer.name)}
-			<LayerItem {layer} onRemove={onRemove ? () => onRemove(group.name) : undefined} />
+			<LayerItem
+				{layer}
+				standalone
+				onRemove={onRemove ? () => onRemove(group.name) : undefined}
+			/>
 		{/each}
 	</div>
 {:else}

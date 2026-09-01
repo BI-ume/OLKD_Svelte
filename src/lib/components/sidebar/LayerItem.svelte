@@ -12,10 +12,22 @@
 		layer: Layer;
 		indented?: boolean;
 		showOpacity?: boolean;
+		/**
+		 * The layer stands in for a group line (`showGroup: false`), so it takes
+		 * the group header's appearance. Clicking the title toggles visibility
+		 * rather than expanding, since there is nothing to expand.
+		 */
+		standalone?: boolean;
 		onRemove?: () => void;
 	}
 
-	let { layer, indented = false, showOpacity = true, onRemove }: Props = $props();
+	let {
+		layer,
+		indented = false,
+		showOpacity = true,
+		standalone = false,
+		onRemove
+	}: Props = $props();
 
 	let showMenu = $state(false);
 	let showSlider = $state(false);
@@ -76,6 +88,7 @@
 
 	let hasMetadata = $derived(!!layer.metadataUrl);
 	let hasMenuItems = $derived(hasMetadata || showOpacity || !!onRemove || layer.supportsZoomToExtent);
+	let showMenuButton = $derived(hasMenuItems && (visible || standalone));
 
 	// Opacity indicator icon: visible as long as opacity<100, OR while slider is still open at 100
 	let opacityIndicatorVisible = $derived(opacity < 100 || showSlider);
@@ -144,7 +157,7 @@
 
 <svelte:window onclick={handleWindowClick} />
 
-<div class="layer-item" class:indented>
+<div class="layer-item" class:indented class:standalone>
 	<div class="layer-row">
 		<button
 			class="visibility-btn"
@@ -170,7 +183,20 @@
 			<span class="layer-title" class:visible title={layer.title}>{layer.title}</span>
 		</button>
 
-		{#if hasMenuItems && visible}
+		{#if standalone}
+			<button
+				class="drag-handle"
+				title="Reihenfolge ändern"
+				aria-label="Layer verschieben"
+				tabindex="-1"
+			>
+				<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+					<path d="M3 9h18v2H3V9zm0 4h18v2H3v-2z" />
+				</svg>
+			</button>
+		{/if}
+
+		{#if showMenuButton}
 			<div class="menu-container" bind:this={menuContainer}>
 				<button
 					class="menu-btn"
@@ -328,6 +354,51 @@
 		margin-left: 24px;
 	}
 
+	.layer-item.standalone .layer-row {
+		align-items: center;
+	}
+
+	.layer-item.standalone .visibility-btn {
+		flex: 1;
+	}
+
+	.layer-item.standalone .layer-title {
+		font-size: 14px;
+		font-weight: 600;
+		color: #333;
+		padding: 4px 8px;
+	}
+
+	.layer-item.standalone .time-line {
+		margin-left: 34px;
+	}
+
+	.drag-handle {
+		background: none;
+		border: none;
+		cursor: grab;
+		padding: 4px 2px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		color: #ccc;
+		border-radius: 4px;
+		flex-shrink: 0;
+		transition:
+			color 0.15s,
+			background-color 0.15s;
+		touch-action: none;
+	}
+
+	.drag-handle:hover {
+		color: #888;
+		background-color: #f0f0f0;
+	}
+
+	.drag-handle:active {
+		cursor: grabbing;
+	}
+
 	.layer-row {
 		display: flex;
 		align-items: flex-start;
@@ -342,6 +413,7 @@
 		padding: 2px;
 		display: flex;
 		gap: 6px;
+		align-items: center;
 		text-align: start;
 		color: #666;
 		border-radius: 4px;

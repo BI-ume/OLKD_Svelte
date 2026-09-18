@@ -67,6 +67,53 @@ function flattenObject(
 	return result;
 }
 
+/**
+ * The aggregates a `timeSeries.aggregate` config may ask for, each reducing
+ * the numeric results of one datastream's expanded observations.
+ */
+export const AGGREGATES = {
+	count: (values: number[]) => values.length,
+	sum: (values: number[]) => values.reduce((total, value) => total + value, 0),
+	mean: (values: number[]) => values.reduce((total, value) => total + value, 0) / values.length,
+	min: (values: number[]) => Math.min(...values),
+	max: (values: number[]) => Math.max(...values)
+} as const;
+
+export type AggregateName = keyof typeof AGGREGATES;
+
+export function isAggregateName(name: string): name is AggregateName {
+	return name in AGGREGATES;
+}
+
+/**
+ * Reduce a datastream's observations into `Observations.<name>` properties, so
+ * a style or popup can read `Observations.sum` next to the per-reading
+ * `Observations.0.result` the flattening produces.
+ *
+ * Non-numeric results are skipped. With none left, only `count` is written
+ * (as 0) - the other keys stay absent so `['has', ...]` reads as "no data",
+ * the same way a missing `Observations.0.result` does.
+ */
+export function aggregateObservations(
+	datastream: JsonObject,
+	names: readonly AggregateName[]
+): FlatProperties {
+	const observations = Array.isArray(datastream.Observations) ? datastream.Observations : [];
+	const values = observations
+		.map((observation) =>
+			observation !== null && typeof observation === 'object' && !Array.isArray(observation)
+				? observation.result
+				: undefined
+		)
+		.filter((result): result is number => typeof result === 'number' && !isNaN(result));
+	const result: FlatProperties = {};
+	for (const name of names) {
+		if (values.length === 0 && name !== 'count') continue;
+		result[`Observations.${name}`] = AGGREGATES[name](values);
+	}
+	return result;
+}
+
 const TIME_PLACEHOLDER_PATTERN = /\{time(Start|End|Filter)\}/;
 
 /**
@@ -144,9 +191,39 @@ export class SensorThingsClient {
 	 */
 	private time: TimeWindow | undefined;
 
-	constructor(url: string, urlParameters: SensorThingsUrlParameters = {}) {
+	/** Aggregates to compute per datastream, see AGGREGATES. */
+	private readonly aggregate: readonly AggregateName[];
+
+	constructor(
+		url: string,
+		urlParameters: SensorThingsUrlParameters = {},
+		aggregate: readonly AggregateName[] = []
+	) {
 		this.url = url;
 		this.urlParameters = urlParameters;
+		this.aggregate = aggregate;
+	}
+
+	/**
+	 * The feature properties of one datastream: its flattened tree plus the
+	 * configured aggregates. Both load paths go through here, so a polling
+	 * refresh carries the same keys as the initial load.
+	 *
+	 * A datastream whose expanded observations were cut off by `$top` (the
+	 * server says so with a nextLink) would aggregate over a partial range,
+	 * which is worth a warning rather than a quietly low number.
+	 */
+	private datastreamToProperties(datastream: JsonObject): FlatProperties {
+		const properties = flattenObject(datastream);
+		if (this.aggregate.length === 0) return properties;
+		if (datastream['Observations@iot.nextLink'] !== undefined) {
+			console.warn(
+				`Datastream ${datastream['@iot.id']} "${datastream.name}": the observations were ` +
+					'truncated by $top, so the aggregates cover only part of the selected range. ' +
+					"Raise $top in the layer's expand."
+			);
+		}
+		return Object.assign(properties, aggregateObservations(datastream, this.aggregate));
 	}
 
 	setTime(time: TimeWindow | undefined): void {
@@ -284,7 +361,7 @@ export class SensorThingsClient {
 				}
 				return {
 					type: 'Feature' as const,
-					properties: flattenObject(datastream),
+					properties: this.datastreamToProperties(datastream),
 					geometry: location as GeoJSONGeometry
 				};
 			})
@@ -302,7 +379,7 @@ export class SensorThingsClient {
 		for (const datastream of data.value) {
 			const id = datastream['@iot.id'];
 			if (id === undefined || id === null) continue;
-			byId.set(String(id), flattenObject(datastream));
+			byId.set(String(id), this.datastreamToProperties(datastream));
 		}
 		return byId;
 	}

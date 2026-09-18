@@ -13,6 +13,9 @@ import { Layer } from './Layer';
 import {
 	SensorThingsClient,
 	hasTimePlaceholder,
+	isAggregateName,
+	AGGREGATES,
+	type AggregateName,
 	type FlatProperties
 } from './sensorThingsClient';
 import {
@@ -123,7 +126,8 @@ export class SensorThings extends Layer {
 		this.sourceConfig = (config.olLayer?.source as SensorThingsSourceConfig) ?? {};
 		this.client = new SensorThingsClient(
 			this.sourceConfig.url ?? '',
-			this.sourceConfig.urlParameters ?? {}
+			this.sourceConfig.urlParameters ?? {},
+			this.resolveAggregates()
 		);
 		this.refreshIntervalMs =
 			(this.sourceConfig.refreshInterval ?? DEFAULT_REFRESH_INTERVAL_SECONDS) * 1000;
@@ -285,6 +289,25 @@ export class SensorThings extends Layer {
 	}
 
 	/** Selected window, or `undefined` while showing the latest data. */
+	/**
+	 * `timeSeries.aggregate` as a list of known names - a single name or a
+	 * list in the config; unknown names are reported and dropped.
+	 */
+	private resolveAggregates(): AggregateName[] {
+		const configured = this.timeSeries?.aggregate;
+		if (configured === undefined) return [];
+		const names = Array.isArray(configured) ? configured : [configured];
+		const unknown = names.filter((name) => !isAggregateName(name));
+		if (unknown.length > 0) {
+			console.error(
+				`Layer "${this.name}": unknown timeSeries.aggregate ` +
+					`${unknown.map((name) => `"${name}"`).join(', ')}. ` +
+					`Expected ${Object.keys(AGGREGATES).join(', ')}.`
+			);
+		}
+		return names.filter(isAggregateName);
+	}
+
 	getTime(): TimeWindow | undefined {
 		return this.time;
 	}

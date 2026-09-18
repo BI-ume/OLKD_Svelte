@@ -135,6 +135,12 @@ export interface TimeSeriesConfig {
 	default?: string;
 	min?: string;
 	max?: string;
+	/**
+	 * Aggregates over the observations of the selected window, written as
+	 * `Observations.<name>` on each feature: `count`, `sum`, `mean`, `min`,
+	 * `max` - one or a list.
+	 */
+	aggregate?: string | string[];
 }
 
 /**

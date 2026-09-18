@@ -76,7 +76,7 @@ export function getMapState(): MapState {
 					const window = layer.getTime();
 					if (window) {
 						state.time =
-							layer.timeSeries?.mode === 'range'
+							layer.timeSeriesMode === 'range'
 								? `${toCompactIso(window.start)}/${toCompactIso(window.end)}`
 								: toCompactIso(window.start);
 					}

@@ -22,8 +22,7 @@ import {
 	parseDuration,
 	dividesEvenly,
 	parseInterval,
-	resolveConfiguredTime,
-	timeWindow,
+	resolveConfiguredWindow,
 	type Duration,
 	type TimeWindow
 } from '$lib/utils/time';
@@ -156,10 +155,13 @@ export class SensorThings extends Layer {
 
 			if (this.granularity) {
 				try {
-					const instant = resolveConfiguredTime(this.timeSeries.default);
-					if (instant !== undefined) {
-						this.time = timeWindow(instant, this.granularity);
+					const configured = this.timeSeries.default;
+					if (this.timeSeriesMode !== 'range' && String(configured).includes('/')) {
+						throw new Error(
+							`timeSeries.default "${configured}" is a range, but the mode is instant.`
+						);
 					}
+					this.time = resolveConfiguredWindow(configured, this.granularity);
 				} catch (error) {
 					console.error(`Layer "${this.name}":`, error);
 				}

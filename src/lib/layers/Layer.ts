@@ -148,6 +148,11 @@ export abstract class Layer {
 		return this.timeSeries !== undefined;
 	}
 
+	/** A single bucket, or a from-to range of them. */
+	get timeSeriesMode(): 'instant' | 'range' {
+		return this.timeSeries?.mode === 'range' ? 'range' : 'instant';
+	}
+
 	/** Whether the picker offers the "Auswählbare Zeiten" choice. */
 	get hasViewportFilter(): boolean {
 		return this.viewportFilter?.enabled === true;

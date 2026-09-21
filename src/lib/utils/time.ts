@@ -347,3 +347,45 @@ export function resolveConfiguredWindow(
 	}
 	return window;
 }
+
+/**
+ * Ready-made ranges, each reaching to the present. `sinceDays` counts back
+ * from now, `days` back from today's midnight - so "today" is 0 and
+ * "yesterday" is 1 with an end at midnight.
+ */
+export interface RangePreset {
+	label: string;
+	sinceDays?: number;
+	days?: number;
+	endsAtMidnight?: boolean;
+	/** Meaningless on daily buckets, where it would span two of them. */
+	subDayOnly?: boolean;
+}
+
+export const RANGE_PRESETS: readonly RangePreset[] = [
+	{ label: 'Letzte 24 h', sinceDays: 1, subDayOnly: true },
+	{ label: 'Heute', days: 0 },
+	{ label: 'Gestern', days: 1, endsAtMidnight: true },
+	{ label: 'Letzte 7 Tage', sinceDays: 7 }
+];
+
+/** The window a preset stands for, on the layer's buckets. */
+export function presetWindow(
+	preset: RangePreset,
+	granularity: Duration,
+	now: Date = new Date()
+): TimeWindow {
+	const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+	if (preset.sinceDays !== undefined) {
+		return {
+			start: timeWindow(new Date(now.getTime() - preset.sinceDays * DAY_MS), granularity).start,
+			end: timeWindow(now, granularity).end
+		};
+	}
+	const days = preset.days ?? 0;
+	const start = new Date(midnight - days * DAY_MS);
+	const end = preset.endsAtMidnight
+		? new Date(midnight - (days - 1) * DAY_MS)
+		: timeWindow(now, granularity).end;
+	return { start: timeWindow(start, granularity).start, end };
+}

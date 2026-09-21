@@ -21,6 +21,9 @@
 		timeWindow,
 		needsTimeOfDay,
 		resolveConfiguredTime,
+		presetWindow,
+		RANGE_PRESETS,
+		type RangePreset,
 		type TimeWindow
 	} from '$lib/utils/time';
 	import { formatDay } from '$lib/utils/timeFormat';
@@ -52,6 +55,17 @@
 	let showYearSelect = $derived(granularity?.unit === 'year');
 	let showMonthSelect = $derived(granularity?.unit === 'month');
 	let showGrid = $derived(!showYearSelect && !showMonthSelect);
+
+	/**
+	 * Day-sized presets are meaningless on weekly or coarser buckets, and
+	 * "24 h" on daily ones.
+	 */
+	let presets = $derived.by(() => {
+		if (!isRange) return [];
+		if (showTimeOfDay) return RANGE_PRESETS;
+		if (granularity?.unit === 'day') return RANGE_PRESETS.filter((preset) => !preset.subDayOnly);
+		return [];
+	});
 
 	let configMin = $derived(resolveConfiguredTime(layer.timeSeries?.min));
 	let configMax = $derived(resolveConfiguredTime(layer.timeSeries?.max));
@@ -338,6 +352,40 @@
 		apply();
 	}
 
+	/**
+	 * A preset is offered only while data lies within it, so a service whose
+	 * newest reading is a month old shows none of them rather than four
+	 * buttons to an empty map.
+	 */
+	function presetHasData(preset: RangePreset): boolean {
+		if (!granularity) return false;
+		const window = presetWindow(preset, granularity);
+		return (
+			(bounds.min === undefined || window.end > bounds.min) &&
+			(bounds.max === undefined || window.start < bounds.max)
+		);
+	}
+
+	function presetIsActive(preset: RangePreset): boolean {
+		const current = $tsState.time;
+		if (!current || !granularity) return false;
+		const window = presetWindow(preset, granularity);
+		return (
+			current.start.getTime() === window.start.getTime() &&
+			current.end.getTime() === window.end.getTime()
+		);
+	}
+
+	function applyPreset(preset: RangePreset) {
+		if (!granularity) return;
+		const window = presetWindow(preset, granularity);
+		editing = window.start;
+		editingEnd = new Date(window.end.getTime() - 1);
+		browse = editing;
+		pickingEnd = false;
+		apply();
+	}
+
 	async function useLatest() {
 		await setTime(layer, undefined);
 		const displayed = get(tsState).displayedTime;
@@ -419,9 +467,24 @@
 		</button>
 	</div>
 
-	<button type="button" class="latest-btn" class:active={latest} onclick={useLatest}>
-		Aktuellster Wert
-	</button>
+	<div class="presets">
+		<button type="button" class="latest-btn" class:active={latest} onclick={useLatest}>
+			Aktuellster Wert
+		</button>
+		<!-- ranges people ask for most; hidden while no data lies in them -->
+		{#each presets as preset (preset.label)}
+			{#if presetHasData(preset)}
+				<button
+					type="button"
+					class="latest-btn"
+					class:active={presetIsActive(preset)}
+					onclick={() => applyPreset(preset)}
+				>
+					{preset.label}
+				</button>
+			{/if}
+		{/each}
+	</div>
 
 	{#if showYearSelect}
 		<div class="row">
@@ -689,8 +752,13 @@
 		color: #666;
 	}
 
+	.presets {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
 	.latest-btn {
-		align-self: flex-start;
 		background: white;
 		border: 1px solid #ccc;
 		border-radius: 4px;

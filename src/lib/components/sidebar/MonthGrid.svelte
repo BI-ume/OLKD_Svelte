@@ -23,8 +23,10 @@
 	];
 
 	interface Props {
-		/** The selected day, as a UTC instant. */
+		/** The selected day - or the start of the range - as a UTC instant. */
 		value: Date;
+		/** The end of the range; the days in between are shaded. */
+		rangeEnd?: Date;
 		/** The month on show, as a UTC instant; changes as the user pages. */
 		browse: Date;
 		min?: Date;
@@ -35,7 +37,7 @@
 		onBrowse: (month: Date) => void;
 	}
 
-	let { value, browse, min, max, isAvailable, onSelect, onBrowse }: Props = $props();
+	let { value, rangeEnd, browse, min, max, isAvailable, onSelect, onBrowse }: Props = $props();
 
 	const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -74,6 +76,41 @@
 
 	function sameDay(a: Date, b: Date): boolean {
 		return startOfDay(a) === startOfDay(b);
+	}
+
+	function startOfMonth(d: Date): number {
+		return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+	}
+
+	/** A cell is selected when it is either end of the range. */
+	function daySelected(day: Date): boolean {
+		return sameDay(day, value) || (rangeEnd !== undefined && sameDay(day, rangeEnd));
+	}
+
+	function dayInRange(day: Date): boolean {
+		if (rangeEnd === undefined) return false;
+		const time = startOfDay(day);
+		return time > startOfDay(value) && time < startOfDay(rangeEnd);
+	}
+
+	function monthSelected(year: number, month: number): boolean {
+		const time = Date.UTC(year, month, 1);
+		return time === startOfMonth(value) || (rangeEnd !== undefined && time === startOfMonth(rangeEnd));
+	}
+
+	function monthInRange(year: number, month: number): boolean {
+		if (rangeEnd === undefined) return false;
+		const time = Date.UTC(year, month, 1);
+		return time > startOfMonth(value) && time < startOfMonth(rangeEnd);
+	}
+
+	function yearSelected(year: number): boolean {
+		return year === value.getUTCFullYear() || rangeEnd?.getUTCFullYear() === year;
+	}
+
+	function yearInRange(year: number): boolean {
+		if (rangeEnd === undefined) return false;
+		return year > value.getUTCFullYear() && year < rangeEnd.getUTCFullYear();
 	}
 
 	function inBrowsedMonth(day: Date): boolean {
@@ -172,7 +209,8 @@
 					type="button"
 					class="cell day"
 					class:outside={!inBrowsedMonth(day)}
-					class:selected={sameDay(day, value)}
+					class:selected={daySelected(day)}
+					class:in-range={dayInRange(day)}
 					disabled={dayDisabled(day)}
 					onclick={() => onSelect(day)}
 				>
@@ -186,8 +224,8 @@
 				<button
 					type="button"
 					class="cell wide"
-					class:selected={viewDate.getUTCFullYear() === value.getUTCFullYear() &&
-						index === value.getUTCMonth()}
+					class:selected={monthSelected(viewDate.getUTCFullYear(), index)}
+					class:in-range={monthInRange(viewDate.getUTCFullYear(), index)}
 					disabled={monthDisabled(viewDate.getUTCFullYear(), index)}
 					onclick={() => pickMonth(index)}
 				>
@@ -202,7 +240,8 @@
 					type="button"
 					class="cell wide"
 					class:outside={year < decadeStart || year > decadeStart + 9}
-					class:selected={year === value.getUTCFullYear()}
+					class:selected={yearSelected(year)}
+					class:in-range={yearInRange(year)}
 					disabled={yearDisabled(year)}
 					onclick={() => pickYear(year)}
 				>
@@ -300,6 +339,11 @@
 
 	.cell.outside {
 		color: #bbb;
+	}
+
+	.cell.in-range {
+		background-color: #e8f4fc;
+		border-radius: 0;
 	}
 
 	.cell.selected {

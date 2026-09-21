@@ -129,7 +129,7 @@
 		const granularity = timeSeriesLayer.granularity;
 		const window = $timeState.time;
 
-		if (timeSeriesLayer.timeSeries?.mode === 'range' && window) {
+		if (timeSeriesLayer.timeSeriesMode === 'range' && window) {
 			// the window is half-open, so the last instant it covers is one
 			// millisecond before its end
 			const last = new Date(window.end.getTime() - 1);

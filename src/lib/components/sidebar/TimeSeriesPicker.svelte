@@ -5,6 +5,10 @@
 	 * Everything is UTC. The service's timestamps are UTC and windows are
 	 * floored in UTC, so showing local times would put the displayed boundary in
 	 * a different bucket than the one being queried.
+	 *
+	 * A range layer takes two clicks in the grid: the first sets the start and
+	 * clears the end, the second sets the end - swapped when it comes first -
+	 * and only then reloads, so the map never shows a half-picked range.
 	 */
 	import { onMount, onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
@@ -19,6 +23,7 @@
 		resolveConfiguredTime,
 		type TimeWindow
 	} from '$lib/utils/time';
+	import { formatDay } from '$lib/utils/timeFormat';
 	import {
 		daysWithData,
 		bucketsWithData,
@@ -42,6 +47,7 @@
 	const tsState = getTimeSeriesState(layer.name);
 
 	let granularity = $derived(layer.granularity);
+	let isRange = $derived(layer.timeSeriesMode === 'range');
 	let showTimeOfDay = $derived(granularity ? needsTimeOfDay(granularity.unit) : false);
 	let showYearSelect = $derived(granularity?.unit === 'year');
 	let showMonthSelect = $derived(granularity?.unit === 'month');
@@ -50,26 +56,33 @@
 	let configMin = $derived(resolveConfiguredTime(layer.timeSeries?.min));
 	let configMax = $derived(resolveConfiguredTime(layer.timeSeries?.max));
 
-	/** The instant being edited, always a UTC instant. */
+	/** The instant being edited - the start, for a range - always UTC. */
 	let editing = $state<Date>(new Date());
+	/**
+	 * The last instant of the range, one millisecond before the window's end
+	 * so it sits inside the last bucket. `undefined` while the end is still to
+	 * be picked.
+	 */
+	let editingEnd = $state<Date | undefined>(undefined);
+	let pickingEnd = $state(false);
 	let browse = $state<Date>(new Date());
 	let availableDays = $state<Set<number> | undefined>(undefined);
 	let availableMonth = $state<string>('');
-	let dayAvailability = $state<DayAvailability | undefined>(undefined);
-	let availabilityDay = $state<string>('');
+	/** Bucket availability per day, keyed by dayKey(). */
+	let bucketsByDay = $state<Record<string, DayAvailability>>({});
 	let noSensorsInView = $state(false);
 
 	let latest = $derived($tsState.time === undefined);
 
 	/**
-	 * Seed the editable instant from the layer, once, as soon as a time is
+	 * Seed the editable instants from the layer, once, as soon as a time is
 	 * known - preferring the drawn data over the requested window.
 	 *
 	 * Deliberately not a continuous mirror: every later store update would
 	 * otherwise overwrite what the user is doing. In the "latest" state the
 	 * layer keeps polling, and each poll would drag the calendar back to the
 	 * newest reading's month while they were browsing another one. From here on
-	 * the picker owns these two, and apply()/useLatest() move them explicitly.
+	 * the picker owns these, and apply()/useLatest() move them explicitly.
 	 *
 	 * A plain `let`, not `$state`, so writing it cannot re-trigger the effect.
 	 */
@@ -80,6 +93,7 @@
 		const seed = window ? window.start : $tsState.displayedTime;
 		if (!seed) return;
 		editing = seed;
+		editingEnd = window ? new Date(window.end.getTime() - 1) : seed;
 		browse = seed;
 		seeded = true;
 	});
@@ -109,7 +123,8 @@
 	});
 
 	/**
-	 * Which days and buckets carry data.
+	 * Which days of the month on show and which buckets of the chosen days
+	 * carry data.
 	 *
 	 * Deliberately never awaited by anything that redraws the map: showing the
 	 * features is the priority, and these only grey out choices.
@@ -131,14 +146,17 @@
 		}
 
 		if (!showTimeOfDay) return;
-		try {
-			const buckets = await bucketsWithData(layer, editing, granularity, ids);
-			if (buckets) {
-				dayAvailability = buckets;
-				availabilityDay = dayKey(editing);
+		const days = [editing];
+		if (isRange && editingEnd) days.push(editingEnd);
+		for (const day of days) {
+			try {
+				const buckets = await bucketsWithData(layer, day, granularity, ids);
+				if (buckets) {
+					bucketsByDay[dayKey(day)] = buckets;
+				}
+			} catch (error) {
+				reportAvailabilityError(error);
 			}
-		} catch (error) {
-			reportAvailabilityError(error);
 		}
 	}
 
@@ -183,24 +201,34 @@
 		granularity?.unit === 'second' ? stepped(60, granularity.count) : undefined
 	);
 
+	/**
+	 * A lone hour select would read as "12" rather than a time, so the minutes
+	 * follow as static text: :00 after the start, :59 after the end.
+	 */
+	let startSuffix = $derived(granularity?.unit === 'hour' ? ':00' : '');
+	let endSuffix = $derived(granularity?.unit === 'hour' ? ':59' : '');
+
+	type Field = 'hour' | 'minute' | 'second';
+
+	/**
+	 * Label of an option in the end row's selects. The option's value stays the
+	 * bucket start, which is what the query needs; the label shows the last
+	 * unit the bucket covers, so with PT3H the bucket starting at 15 reads 17.
+	 */
+	function endLabel(field: Field, value: number): string {
+		if (!granularity) return pad(value);
+		return pad(field === granularity.unit ? value + granularity.count - 1 : value);
+	}
+
 	/** Whether one option of the time selects has data behind it. */
-	function slotHasData(field: 'hour' | 'minute' | 'second', value: number): boolean {
-		if (!granularity || !dayAvailability) return true;
-		if (dayKey(editing) !== availabilityDay) return true;
+	function slotHasData(instant: Date | undefined, field: Field, value: number): boolean {
+		if (!granularity || !instant) return true;
+		const known = bucketsByDay[dayKey(instant)];
+		if (known === undefined) return true;
 		if (field === 'hour' && granularity.unit !== 'hour') {
-			return dayAvailability.hours.has(value);
+			return known.hours.has(value);
 		}
-		const instant = new Date(
-			Date.UTC(
-				editing.getUTCFullYear(),
-				editing.getUTCMonth(),
-				editing.getUTCDate(),
-				field === 'hour' ? value : editing.getUTCHours(),
-				field === 'minute' ? value : editing.getUTCMinutes(),
-				field === 'second' ? value : editing.getUTCSeconds()
-			)
-		);
-		return dayAvailability.buckets.has(timeWindow(instant, granularity).start.getTime());
+		return known.buckets.has(timeWindow(withField(instant, field, value), granularity).start.getTime());
 	}
 
 	let yearOptions = $derived.by(() => {
@@ -216,28 +244,98 @@
 		'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'
 	];
 
-	/** Apply the edited instant as a window. Redrawing the map comes first. */
-	async function apply(instant: Date) {
+	/**
+	 * Apply the edited instants as a window. Redrawing the map comes first.
+	 * A range with its end still to be picked is not ready to query.
+	 */
+	async function apply() {
 		if (!granularity) return;
-		editing = instant;
-		const window: TimeWindow = timeWindow(instant, granularity);
+		let window: TimeWindow = timeWindow(editing, granularity);
+		if (isRange) {
+			if (!editingEnd) return;
+			const endWindow = timeWindow(editingEnd, granularity);
+			// a backwards range would produce an empty result set rather
+			// than an error, which reads as a bug
+			if (endWindow.end > window.start) {
+				window = { start: window.start, end: endWindow.end };
+			}
+		}
 		await setTime(layer, window);
 		// availability only greys out choices, so it waits for the feature
 		// request rather than competing with it for connections
 		refreshAvailability();
 	}
 
-	function withField(field: 'hour' | 'minute' | 'second', value: number): Date {
+	/** The instant with its date replaced by `day`'s, keeping the time. */
+	function withDay(instant: Date, day: Date): Date {
 		return new Date(
 			Date.UTC(
-				editing.getUTCFullYear(),
-				editing.getUTCMonth(),
-				editing.getUTCDate(),
-				field === 'hour' ? value : editing.getUTCHours(),
-				field === 'minute' ? value : editing.getUTCMinutes(),
-				field === 'second' ? value : editing.getUTCSeconds()
+				day.getUTCFullYear(),
+				day.getUTCMonth(),
+				day.getUTCDate(),
+				instant.getUTCHours(),
+				instant.getUTCMinutes(),
+				instant.getUTCSeconds()
 			)
 		);
+	}
+
+	function withField(instant: Date, field: Field, value: number): Date {
+		return new Date(
+			Date.UTC(
+				instant.getUTCFullYear(),
+				instant.getUTCMonth(),
+				instant.getUTCDate(),
+				field === 'hour' ? value : instant.getUTCHours(),
+				field === 'minute' ? value : instant.getUTCMinutes(),
+				field === 'second' ? value : instant.getUTCSeconds()
+			)
+		);
+	}
+
+	/** The year and month selects set their end directly, no click-click. */
+	function setStartDay(day: Date) {
+		editing = withDay(editing, day);
+		apply();
+	}
+
+	function setEndDay(day: Date) {
+		editingEnd = withDay(editingEnd ?? editing, day);
+		pickingEnd = false;
+		apply();
+	}
+
+	/** A day picked in the grid. */
+	function onSelect(day: Date) {
+		if (!isRange) {
+			editing = withDay(editing, day);
+			apply();
+			return;
+		}
+		if (!pickingEnd) {
+			editing = withDay(editing, day);
+			editingEnd = undefined;
+			pickingEnd = true;
+			return;
+		}
+		let end = withDay(editingEnd ?? editing, day);
+		pickingEnd = false;
+		if (end < editing) {
+			[editing, end] = [withDay(editing, end), withDay(end, editing)];
+		}
+		editingEnd = end;
+		apply();
+	}
+
+	function setStartField(field: Field, value: number) {
+		editing = withField(editing, field, value);
+		apply();
+	}
+
+	function setEndField(field: Field, value: number) {
+		if (!editingEnd) return;
+		editingEnd = withField(editingEnd, field, value);
+		apply();
 	}
 
 	async function useLatest() {
@@ -245,8 +343,10 @@
 		const displayed = get(tsState).displayedTime;
 		if (displayed) {
 			editing = displayed;
+			editingEnd = displayed;
 			browse = displayed;
 		}
+		pickingEnd = false;
 		refreshAvailability();
 	}
 
@@ -263,6 +363,10 @@
 
 	function pad(value: number): string {
 		return String(value).padStart(2, '0');
+	}
+
+	function selectValue(event: Event): number {
+		return Number((event.target as HTMLSelectElement).value);
 	}
 
 	// First lookup once the panel opens, and again whenever the month on show
@@ -320,27 +424,40 @@
 	</button>
 
 	{#if showYearSelect}
-		<select
-			class="control"
-			value={editing.getUTCFullYear()}
-			onchange={(e) =>
-				apply(new Date(Date.UTC(Number((e.target as HTMLSelectElement).value), 0, 1)))}
-		>
-			{#each yearOptions as year (year)}
-				<option value={year}>{year}</option>
-			{/each}
-		</select>
+		<div class="row">
+			{#if isRange}<span class="end-label">Von</span>{/if}
+			<select
+				class="control"
+				value={editing.getUTCFullYear()}
+				onchange={(e) => setStartDay(new Date(Date.UTC(selectValue(e), 0, 1)))}
+			>
+				{#each yearOptions as year (year)}
+					<option value={year}>{year}</option>
+				{/each}
+			</select>
+		</div>
+		{#if isRange}
+			<div class="row">
+				<span class="end-label">Bis</span>
+				<select
+					class="control"
+					value={editingEnd?.getUTCFullYear()}
+					onchange={(e) => setEndDay(new Date(Date.UTC(selectValue(e), 0, 1)))}
+				>
+					{#each yearOptions as year (year)}
+						<option value={year}>{year}</option>
+					{/each}
+				</select>
+			</div>
+		{/if}
 	{:else if showMonthSelect}
 		<div class="row">
+			{#if isRange}<span class="end-label">Von</span>{/if}
 			<select
 				class="control"
 				value={editing.getUTCMonth()}
 				onchange={(e) =>
-					apply(
-						new Date(
-							Date.UTC(editing.getUTCFullYear(), Number((e.target as HTMLSelectElement).value), 1)
-						)
-					)}
+					setStartDay(new Date(Date.UTC(editing.getUTCFullYear(), selectValue(e), 1)))}
 			>
 				{#each MONTHS as label, index (label)}
 					<option value={index}>{label}</option>
@@ -350,79 +467,151 @@
 				class="control"
 				value={editing.getUTCFullYear()}
 				onchange={(e) =>
-					apply(
-						new Date(
-							Date.UTC(Number((e.target as HTMLSelectElement).value), editing.getUTCMonth(), 1)
-						)
-					)}
+					setStartDay(new Date(Date.UTC(selectValue(e), editing.getUTCMonth(), 1)))}
 			>
 				{#each yearOptions as year (year)}
 					<option value={year}>{year}</option>
 				{/each}
 			</select>
 		</div>
+		{#if isRange}
+			<div class="row">
+				<span class="end-label">Bis</span>
+				<select
+					class="control"
+					value={editingEnd?.getUTCMonth()}
+					onchange={(e) =>
+						setEndDay(
+							new Date(Date.UTC((editingEnd ?? editing).getUTCFullYear(), selectValue(e), 1))
+						)}
+				>
+					{#each MONTHS as label, index (label)}
+						<option value={index}>{label}</option>
+					{/each}
+				</select>
+				<select
+					class="control"
+					value={editingEnd?.getUTCFullYear()}
+					onchange={(e) =>
+						setEndDay(
+							new Date(Date.UTC(selectValue(e), (editingEnd ?? editing).getUTCMonth(), 1))
+						)}
+				>
+					{#each yearOptions as year (year)}
+						<option value={year}>{year}</option>
+					{/each}
+				</select>
+			</div>
+		{/if}
 	{/if}
 
 	{#if showGrid}
 		<MonthGrid
 			value={editing}
+			rangeEnd={isRange ? editingEnd : undefined}
 			{browse}
 			min={bounds.min}
 			max={bounds.max}
 			isAvailable={dayIsAvailable}
-			onSelect={(day) =>
-				apply(
-					new Date(
-						Date.UTC(
-							day.getUTCFullYear(),
-							day.getUTCMonth(),
-							day.getUTCDate(),
-							editing.getUTCHours(),
-							editing.getUTCMinutes(),
-							editing.getUTCSeconds()
-						)
-					)
-				)}
+			{onSelect}
 			{onBrowse}
 		/>
+		{#if pickingEnd}
+			<div class="hint">Jetzt das Ende des Bereichs wählen.</div>
+		{/if}
 	{/if}
 
-	{#if showTimeOfDay}
+	<!-- start / instant: the units finer than the granularity are static
+	     text, so a lone hour select reads as 12:00, not 12 -->
+	{#if showTimeOfDay || (isRange && showGrid)}
 		<div class="row time-of-day">
-			<select
-				class="control"
-				value={editing.getUTCHours()}
-				onchange={(e) => apply(withField('hour', Number((e.target as HTMLSelectElement).value)))}
-			>
-				{#each hourOptions as hour (hour)}
-					<option value={hour} disabled={!slotHasData('hour', hour)}>{pad(hour)}</option>
-				{/each}
-			</select>
-			{#if minuteOptions}
-				<span>:</span>
-				<select
-					class="control"
-					value={editing.getUTCMinutes()}
-					onchange={(e) =>
-						apply(withField('minute', Number((e.target as HTMLSelectElement).value)))}
-				>
-					{#each minuteOptions as minute (minute)}
-						<option value={minute} disabled={!slotHasData('minute', minute)}>{pad(minute)}</option>
-					{/each}
-				</select>
+			{#if isRange}
+				<span class="end-label">Von</span>
+				<span class="date">{formatDay(editing, granularity)}</span>
 			{/if}
-			{#if secondOptions}
-				<span>:</span>
+			{#if showTimeOfDay}
 				<select
 					class="control"
-					value={editing.getUTCSeconds()}
-					onchange={(e) =>
-						apply(withField('second', Number((e.target as HTMLSelectElement).value)))}
+					value={editing.getUTCHours()}
+					onchange={(e) => setStartField('hour', selectValue(e))}
 				>
-					{#each secondOptions as second (second)}
-						<option value={second} disabled={!slotHasData('second', second)}>{pad(second)}</option>
+					{#each hourOptions as hour (hour)}
+						<option value={hour} disabled={!slotHasData(editing, 'hour', hour)}>{pad(hour)}</option>
 					{/each}
 				</select>
+				{#if minuteOptions}
+					<span>:</span>
+					<select
+						class="control"
+						value={editing.getUTCMinutes()}
+						onchange={(e) => setStartField('minute', selectValue(e))}
+					>
+						{#each minuteOptions as minute (minute)}
+							<option value={minute} disabled={!slotHasData(editing, 'minute', minute)}>{pad(minute)}</option>
+						{/each}
+					</select>
+				{/if}
+				{#if secondOptions}
+					<span>:</span>
+					<select
+						class="control"
+						value={editing.getUTCSeconds()}
+						onchange={(e) => setStartField('second', selectValue(e))}
+					>
+						{#each secondOptions as second (second)}
+							<option value={second} disabled={!slotHasData(editing, 'second', second)}>{pad(second)}</option>
+						{/each}
+					</select>
+				{/if}
+				{#if startSuffix}<span>{startSuffix}</span>{/if}
+			{/if}
+		</div>
+	{/if}
+
+	<!-- end, range mode only. Its selects show the last unit of each bucket
+	     and wait for the end day to be picked. -->
+	{#if isRange && (showTimeOfDay || showGrid)}
+		<div class="row time-of-day">
+			<span class="end-label">Bis</span>
+			<span class="date">{editingEnd ? formatDay(editingEnd, granularity) : '–'}</span>
+			{#if showTimeOfDay}
+				<select
+					class="control"
+					value={editingEnd?.getUTCHours()}
+					disabled={pickingEnd}
+					onchange={(e) => setEndField('hour', selectValue(e))}
+				>
+					{#each hourOptions as hour (hour)}
+						<option value={hour} disabled={!slotHasData(editingEnd, 'hour', hour)}>{endLabel('hour', hour)}</option>
+					{/each}
+				</select>
+				{#if minuteOptions}
+					<span>:</span>
+					<select
+						class="control"
+						value={editingEnd?.getUTCMinutes()}
+						disabled={pickingEnd}
+						onchange={(e) => setEndField('minute', selectValue(e))}
+					>
+						{#each minuteOptions as minute (minute)}
+							<option value={minute} disabled={!slotHasData(editingEnd, 'minute', minute)}>{endLabel('minute', minute)}</option>
+						{/each}
+					</select>
+				{/if}
+				{#if secondOptions}
+					<span>:</span>
+					<select
+						class="control"
+						value={editingEnd?.getUTCSeconds()}
+						disabled={pickingEnd}
+						onchange={(e) => setEndField('second', selectValue(e))}
+					>
+						{#each secondOptions as second (second)}
+							<option value={second} disabled={!slotHasData(editingEnd, 'second', second)}>{endLabel('second', second)}</option>
+						{/each}
+					</select>
+				{/if}
+				{#if endSuffix}<span>{endSuffix}</span>{/if}
 			{/if}
 		</div>
 	{/if}
@@ -525,10 +714,26 @@
 		display: flex;
 		align-items: center;
 		gap: 4px;
+		font-size: 12px;
 	}
 
 	.time-of-day {
 		margin-top: 2px;
+	}
+
+	.end-label {
+		flex: 0 0 2em;
+		font-weight: 600;
+		color: #666;
+	}
+
+	.date {
+		white-space: nowrap;
+	}
+
+	.hint {
+		font-size: 11px;
+		color: #999;
 	}
 
 	.control {

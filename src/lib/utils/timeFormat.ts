@@ -39,6 +39,27 @@ function isoWeek(date: Date): number {
 	return 1 + Math.round((target.getTime() - firstThursday.getTime()) / (7 * 86400000));
 }
 
+const WEEKDAYS = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'];
+
+/**
+ * The day (or week, or month) an instant falls into, at the resolution the
+ * granularity's calendar offers. The time of day is left to the selects next
+ * to it in the picker.
+ */
+export function formatDay(date: Date, granularity: Duration | undefined): string {
+	switch (granularity?.unit) {
+		case 'week':
+			return `KW ${pad(isoWeek(date))}/${date.getUTCFullYear()}`;
+		case 'month':
+			return `${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+		default:
+			return (
+				`${WEEKDAYS[date.getUTCDay()]}, ` +
+				`${pad(date.getUTCDate())}.${pad(date.getUTCMonth() + 1)}.${date.getUTCFullYear()}`
+			);
+	}
+}
+
 /**
  * Format an instant at the precision its granularity addresses - showing
  * minutes for a `P1M` layer would imply a precision the data does not have.

@@ -99,6 +99,11 @@
 		// resolution = scale / (metersPerUnit * inchesPerMeter * dpi)
 		const targetResolution = targetScale / (metersPerUnit * inchesPerMeter * dpi);
 
+		// Bypass the view's zoom-level snapping so a typed scale yields an exact
+		// (possibly fractional) resolution. Side effect: Afterwards all zoom 
+		// controls (+/- buttons, mousewheel, 2-finger-pinch, ...) will reach 
+		// 	fractional zoom levels.
+		view.setConstrainResolution(false);
 		view.setResolution(targetResolution);
 		return true;
 	}

@@ -41,6 +41,7 @@ groups:
         - wms_bodenrichtwerte_2023
         - wms_luftbilder_2020
         - sta_pegel
+        - sta_passantenfreq
 
 # Include overlay layers
 layers:
@@ -50,6 +51,7 @@ layers:
         - bodenrichtwerte_2023_t
         - luftbilder_2020_to
         - sta_pegel
+        - sta_passantenfreq
 
 components:
     search: true

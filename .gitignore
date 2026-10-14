@@ -32,6 +32,7 @@ venv/
 .venv/
 ENV/
 *.egg-info/
+backend/data/
 
 # IDE
 .idea/

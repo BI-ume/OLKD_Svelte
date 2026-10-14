@@ -11,6 +11,8 @@ from munimap.app_layers_def import prepare_layers_def, prepare_catalog_names, pr
 from munimap.export import export_bp
 from munimap.munimap_transport.views import transport_api
 from munimap.admin.views import admin_bp
+from munimap.extensions import db, database_uri
+import munimap.model  # noqa: F401 — registers the tables on db.metadata
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -95,6 +97,11 @@ def create_app(config_path=None):
     app.config['STATIC_GEOJSON_DIR'] = os.path.join(base_dir, 'configs', 'static_geojson')
     app.config['PROXY_HASH_SALT'] = os.environ.get('PROXY_HASH_SALT', 'olkd-svelte-dev')
     app.config['ADMIN_TOKEN'] = os.environ.get('ADMIN_TOKEN', '')
+
+    # User database (users, groups, protected layers/projects, saved settings).
+    # Schema changes go through Alembic only; see munimap/alembic/.
+    app.config['SQLALCHEMY_DATABASE_URI'] = database_uri()
+    db.init_app(app)
 
     # Transport / ÖPNV configuration (override via environment variables in production)
     app.config['SQLALCHEMY_LAYER_DATABASE_URI'] = os.environ.get('SQLALCHEMY_LAYER_DATABASE_URI', '')

@@ -16,6 +16,7 @@ services:
       - FLASK_ENV=production
       - ADMIN_TOKEN=  # set a strong random token before deploying
       - PROXY_HASH_SALT=  # set a stable secret before deploying
+      - DATABASE_URL=  # the shared user database (postgresql://...); never run Alembic against it from here
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 30s

@@ -1,0 +1,67 @@
+from munimap.extensions import db
+
+__all__ = ['MBGroup']
+
+
+class MBGroup(db.Model):
+    __tablename__ = 'mb_group'
+
+    mb_group_id = db.Column(db.Integer(), primary_key=True)
+    mb_group_name = db.Column(db.String, nullable=False)
+    mb_group_description = db.Column(db.String(), nullable=False, default='')
+    mb_group_title = db.Column(db.String(), nullable=False, default='')
+
+    @property
+    def id(self):
+        return self.mb_group_id
+
+    @property
+    def name(self):
+        return self.mb_group_name
+
+    @name.setter
+    def name(self, v):
+        self.mb_group_name = v
+
+    @property
+    def title(self):
+        return self.mb_group_title
+
+    @title.setter
+    def title(self, v):
+        self.mb_group_title = v
+
+    @property
+    def description(self):
+        return self.mb_group_description
+
+    @description.setter
+    def description(self, v):
+        self.mb_group_description = v
+
+    @classmethod
+    def by_id(cls, id):
+        return db.session.get(cls, id)
+
+    @classmethod
+    def by_name(cls, name):
+        return cls.query.filter(cls.mb_group_name == name).first()
+
+    def to_dict(self):
+        return dict(
+            id=self.id,
+            name=self.name,
+            title=self.title,
+            description=self.description,
+            users=[u.id for u in self.users],
+            layers=[l.name for l in self.layers],
+            projects=[p.name for p in self.projects]
+        )
+
+    def __repr__(self):
+        return '<Group name=%s title="%s">' % (
+            self.mb_group_name, self.mb_group_title
+        )
+
+    def __str__(self):
+        return self.mb_group_title

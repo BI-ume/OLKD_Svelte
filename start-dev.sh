@@ -46,6 +46,10 @@ trap cleanup SIGINT SIGTERM
 # Start Flask backend
 echo "${GREEN}Starting Flask backend on port 8080...${NC}"
 cd backend
+if [ -z "$DATABASE_URL" ]; then
+    echo "${YELLOW}Updating local SQLite user database...${NC}"
+    alembic upgrade head
+fi
 FLASK_APP=munimap.app:create_app FLASK_ENV=development python -m flask run --host=0.0.0.0 --port=8080 &
 FLASK_PID=$!
 cd ..

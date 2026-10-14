@@ -12,13 +12,14 @@ services:
       # Mount source code for hot reload
       - ./backend/munimap:/app/munimap:ro
       - ./backend/configs:/app/configs  # writable for admin YAML editor
+      - ./backend/data:/app/data  # local SQLite user database
     environment:
       - FLASK_APP=munimap.app:create_app
       - FLASK_ENV=development
       - FLASK_DEBUG=1
       - ADMIN_TOKEN=dev-admin
-    # Use Flask dev server in development
-    command: ["python", "-m", "flask", "run", "--host=0.0.0.0", "--port=8080", "--reload"]
+    # Bring the local SQLite schema up to date, then use the Flask dev server
+    command: ["sh", "-c", "alembic upgrade head && python -m flask run --host=0.0.0.0 --port=8080 --reload"]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 10s

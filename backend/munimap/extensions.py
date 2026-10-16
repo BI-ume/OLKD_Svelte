@@ -1,13 +1,15 @@
 import os
 import sqlite3
 
+from flask_login import LoginManager
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
-__all__ = ['db', 'database_uri']
+__all__ = ['db', 'login_manager', 'database_uri']
 
 db = SQLAlchemy()
+login_manager = LoginManager()
 
 _DEFAULT_SQLITE_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'munimap.sqlite'

@@ -11,7 +11,8 @@ from munimap.app_layers_def import prepare_layers_def, prepare_catalog_names, pr
 from munimap.export import export_bp
 from munimap.munimap_transport.views import transport_api
 from munimap.admin.views import admin_bp
-from munimap.extensions import db, database_uri
+from munimap.auth.views import auth_bp
+from munimap.extensions import db, login_manager, database_uri
 import munimap.model  # noqa: F401 — registers the tables on db.metadata
 
 # Configure logging
@@ -19,6 +20,48 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger('munimap')
 
 _RELOAD_FLAG = '.admin_reload'
+_DEV_SECRET_KEY = 'olkd-svelte-dev'
+
+
+def _env_bool(name, default=False):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def _configure_auth(app):
+    """Session login (Flask-Login) and password recovery mails."""
+    app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', _DEV_SECRET_KEY)
+    if app.config['SECRET_KEY'] == _DEV_SECRET_KEY:
+        log.warning('SECRET_KEY is not set — sessions use the development key')
+
+    # Lax keeps the cookies off cross-site POSTs; Secure needs HTTPS in front
+    secure = _env_bool('SESSION_COOKIE_SECURE')
+    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+    app.config['SESSION_COOKIE_SECURE'] = secure
+    app.config['REMEMBER_COOKIE_SAMESITE'] = 'Lax'
+    app.config['REMEMBER_COOKIE_SECURE'] = secure
+    app.config['REMEMBER_COOKIE_NAME'] = 'remember_olkd_token'
+
+    app.config['ADMIN_GROUPS'] = [
+        g.strip() for g in os.environ.get('ADMIN_GROUPS', 'admin').split(',') if g.strip()
+    ]
+    app.config['MAX_INVALID_LOGIN_ATTEMPTS'] = int(os.environ.get('MAX_INVALID_LOGIN_ATTEMPTS', 3))
+    # Base URL for links in mails; falls back to the request's host
+    app.config['PUBLIC_URL'] = os.environ.get('PUBLIC_URL', '')
+
+    # Same names as flask-mailman in the AngularJS app
+    app.config['MAIL_SERVER'] = os.environ.get('MAIL_SERVER', '')
+    app.config['MAIL_PORT'] = int(os.environ.get('MAIL_PORT', 25))
+    app.config['MAIL_USERNAME'] = os.environ.get('MAIL_USERNAME', '')
+    app.config['MAIL_PASSWORD'] = os.environ.get('MAIL_PASSWORD', '')
+    app.config['MAIL_USE_TLS'] = _env_bool('MAIL_USE_TLS')
+    app.config['MAIL_USE_SSL'] = _env_bool('MAIL_USE_SSL')
+    app.config['MAIL_DEFAULT_SENDER'] = os.environ.get('MAIL_DEFAULT_SENDER', '')
+    app.config['MAIL_DEBUG'] = _env_bool('MAIL_DEBUG')
+
+    login_manager.init_app(app)
 
 
 def _load_layers(app):
@@ -89,6 +132,7 @@ def create_app(config_path=None):
     app.register_blueprint(export_bp)
     app.register_blueprint(transport_api)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(auth_bp)
 
     # Configuration
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -102,6 +146,7 @@ def create_app(config_path=None):
     # Schema changes go through Alembic only; see munimap/alembic/.
     app.config['SQLALCHEMY_DATABASE_URI'] = database_uri()
     db.init_app(app)
+    _configure_auth(app)
 
     # Transport / ÖPNV configuration (override via environment variables in production)
     app.config['SQLALCHEMY_LAYER_DATABASE_URI'] = os.environ.get('SQLALCHEMY_LAYER_DATABASE_URI', '')

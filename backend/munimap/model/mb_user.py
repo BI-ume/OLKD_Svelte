@@ -2,6 +2,8 @@ import datetime
 import hashlib
 import uuid
 
+from flask import current_app
+from flask_login import UserMixin
 from sqlalchemy import func
 
 from munimap.extensions import db
@@ -25,7 +27,7 @@ def hash_password(password):
     return hashlib.md5(password.encode('utf-8')).hexdigest()
 
 
-class MBUser(db.Model):
+class MBUser(db.Model, UserMixin):
     __tablename__ = 'mb_user'
 
     mb_user_id = db.Column(db.Integer(), primary_key=True)
@@ -90,6 +92,11 @@ class MBUser(db.Model):
     @property
     def groups_list(self):
         return [group.name for group in self.groups]
+
+    @property
+    def is_admin(self):
+        admin_groups = current_app.config.get('ADMIN_GROUPS', [])
+        return any(name in admin_groups for name in self.groups_list)
 
     @property
     def valid_to(self):
@@ -173,6 +180,18 @@ class MBUser(db.Model):
             mb_user_academictitle=self.mb_user_academictitle,
             mb_user_dienstkey=self.mb_user_dienstkey,
             groups=[{'id': g.id, 'name': g.name} for g in self.groups]
+        )
+
+
+    def to_session_dict(self):
+        """What the frontend learns about the logged-in user."""
+        return dict(
+            id=self.id,
+            name=self.name,
+            firstname=self.mb_user_firstname,
+            lastname=self.mb_user_lastname,
+            groups=self.groups_list,
+            isAdmin=self.is_admin
         )
 
 

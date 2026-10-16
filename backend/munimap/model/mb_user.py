@@ -8,7 +8,12 @@ from sqlalchemy import func
 
 from munimap.extensions import db
 
-__all__ = ['MBUser', 'EmailVerification', 'hash_password']
+__all__ = ['MBUser', 'EmailVerification', 'hash_password', 'password_error',
+           'MAX_USERNAME_LENGTH']
+
+MIN_PASSWORD_LENGTH = 6
+# mb_user.mb_user_name is varchar(50)
+MAX_USERNAME_LENGTH = 50
 
 mb_user_mb_group = db.Table(
     'mb_user_mb_group', db.metadata,
@@ -25,6 +30,13 @@ def hash_password(password):
     MD5 as long as the AngularJS app checks passwords against the same column.
     """
     return hashlib.md5(password.encode('utf-8')).hexdigest()
+
+
+def password_error(password):
+    """German error message if the password is not acceptable, else None."""
+    if not password or len(password) < MIN_PASSWORD_LENGTH:
+        return f'Das Passwort muss mindestens {MIN_PASSWORD_LENGTH} Zeichen lang sein'
+    return None
 
 
 class MBUser(db.Model, UserMixin):

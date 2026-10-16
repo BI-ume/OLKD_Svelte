@@ -14,6 +14,7 @@ services:
       - ./backend/configs:/app/configs
     environment:
       - FLASK_ENV=production
+      - FLASK_APP=munimap.app:create_app  # for `flask create-admin` / `flask set-password`
       - ADMIN_TOKEN=  # set a strong random token before deploying
       - PROXY_HASH_SALT=  # set a stable secret before deploying
       - DATABASE_URL=  # the shared user database (postgresql://...); never run Alembic against it from here

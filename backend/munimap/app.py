@@ -12,8 +12,10 @@ from munimap.export import export_bp
 from munimap.munimap_transport.views import transport_api
 from munimap.admin.views import admin_bp
 from munimap.auth.views import auth_bp
+from munimap.cli import register_cli
 from munimap.extensions import db, login_manager, database_uri
-import munimap.model  # noqa: F401 — registers the tables on db.metadata
+from munimap.model import MBGroup, MBUser
+from sqlalchemy.exc import SQLAlchemyError
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -62,6 +64,30 @@ def _configure_auth(app):
     app.config['MAIL_DEBUG'] = _env_bool('MAIL_DEBUG')
 
     login_manager.init_app(app)
+
+
+def _warn_if_no_admin(app):
+    """Point to `flask create-admin` while no user can open the admin interface.
+
+    Goes to the server log only; on the shared database admins always exist.
+    """
+    admin_groups = app.config['ADMIN_GROUPS']
+    try:
+        with app.app_context():
+            has_admin = db.session.query(MBUser).join(MBUser.groups).filter(
+                MBGroup.mb_group_name.in_(admin_groups)
+            ).first() is not None
+    except SQLAlchemyError as e:
+        log.warning(
+            f'User database not reachable or not set up (alembic upgrade head?), '
+            f'admin check skipped: {e.__class__.__name__}'
+        )
+        return
+    if not has_admin:
+        log.warning(
+            f'No user in the admin groups ({", ".join(admin_groups)}) — '
+            'create one with: flask create-admin <name>'
+        )
 
 
 def _load_layers(app):
@@ -147,6 +173,8 @@ def create_app(config_path=None):
     app.config['SQLALCHEMY_DATABASE_URI'] = database_uri()
     db.init_app(app)
     _configure_auth(app)
+    register_cli(app)
+    _warn_if_no_admin(app)
 
     # Transport / ÖPNV configuration (override via environment variables in production)
     app.config['SQLALCHEMY_LAYER_DATABASE_URI'] = os.environ.get('SQLALCHEMY_LAYER_DATABASE_URI', '')

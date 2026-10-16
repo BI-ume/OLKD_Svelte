@@ -44,6 +44,8 @@ OLKD_Svelte/
 │   └── routes/                   # SvelteKit routes (see layout hierarchy below)
 ├── backend/                      # Standalone Flask API
 │   ├── munimap/                  # Flask application
+│   │   └── alembic/              # User database migrations
+│   ├── data/                     # Local SQLite user database (development, git-ignored)
 │   ├── configs/                  # YAML configuration files
 │   │   ├── app_configs/          # Application configurations
 │   │   ├── layers_conf/          # Layer definitions
@@ -130,6 +132,7 @@ cd backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+alembic upgrade head   # create/update the local SQLite user database
 FLASK_APP=munimap.app:create_app flask run --host=0.0.0.0 --port=8080
 ```
 
@@ -137,9 +140,13 @@ FLASK_APP=munimap.app:create_app flask run --host=0.0.0.0 --port=8080
 
 - `GET /api/v1/app/<config>/config` - Application and layer configuration
 - `GET /api/v1/app/config` - Default configuration
+- `GET /api/v1/app/<config>/catalog` - Catalog groups
 - `GET /proxy/wms/<hash>/service` - WMS proxy for map tiles
+- `GET /proxy/sensorthings/<hash>/<layer_name>/...` - SensorThings proxy
 - `GET /static_geojson/<filename>` - Static GeoJSON files
 - `GET /health` - Health check
+- `/api/v1/auth/...` - Login, logout, current user, password change and recovery
+- `/admin/...` - Admin interface and its API
 
 ## Development Workflow
 
@@ -184,9 +191,60 @@ Add/modify YAML files in `backend/configs/layers_conf/` to define:
 - Layer groups
 - Layer metadata and styling
 
+## User Administration
+
+Users, groups, protected layers/projects and saved map settings live in a database.
+The schema is the one used by the AngularJS bielefeldGEOCLIENT, so both applications
+can work on the same user data.
+
+### Database
+
+- `DATABASE_URL` selects the database (any SQLAlchemy URL, e.g. `postgresql://...`).
+- Without it, a local SQLite file `backend/data/munimap.sqlite` is used. `start-dev.sh`
+  and `docker compose up` create and update it with `alembic upgrade head`.
+- Schema changes go through Alembic (`backend/munimap/alembic/`). The models only declare
+  the columns the application uses, so `alembic revision --autogenerate` proposes dropping
+  the others — review every generated migration before applying it.
+
+### First start and lockouts
+
+The admin interface needs a logged-in member of an admin group. When no such user
+exists, the backend says so in its log at startup. Two commands help from the shell
+of the backend (they act on the database `DATABASE_URL` points to):
+
+```sh
+# Create a user (asks for the password) and add it to the admin group.
+# An existing user keeps its password and is only added to the group.
+flask create-admin <name>
+
+# Set a new password and reset the failed login attempts (unlocks the account)
+flask set-password <name>
+```
+
+With Docker: `docker compose exec backend flask create-admin <name>`
+(add `-f docker-compose.prod.yml` in production).
+
+Users locked out after too many failed logins can also unlock themselves via
+password recovery, provided their account has an e-mail address.
+
+### Settings
+
+Set these as environment variables (see `docker-compose.prod.yml`); keep the values
+out of the repository.
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | User database |
+| `SECRET_KEY` | Signs the login cookies; a stable random value, the same for all workers |
+| `SESSION_COOKIE_SECURE` | `true` when served over HTTPS |
+| `PUBLIC_URL` | Base URL for links in password recovery mails |
+| `ADMIN_GROUPS` | Comma-separated group names whose members may administrate (default `admin`) |
+| `MAX_INVALID_LOGIN_ATTEMPTS` | Failed logins before an account is locked (default `3`) |
+| `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_USE_TLS`, `MAIL_USE_SSL`, `MAIL_DEFAULT_SENDER` | Outgoing mail; without `MAIL_SERVER`, mails are only logged |
+
 ## Tech Stack
 
 - **Frontend**: SvelteKit 2, Svelte 5, TypeScript, OpenLayers 10
-- **Backend**: Flask, Python 3.12
+- **Backend**: Flask, Python 3.12, Flask-SQLAlchemy, Flask-Login, Alembic
 - **Production**: nginx, gunicorn
 - **Containerization**: Docker, Docker Compose

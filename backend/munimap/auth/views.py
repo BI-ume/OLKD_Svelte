@@ -6,13 +6,11 @@ from flask_login import current_user, login_required, login_user, logout_user
 
 from munimap.extensions import db, login_manager
 from munimap.mail import send_mail
-from munimap.model import EmailVerification, MBUser
+from munimap.model import EmailVerification, MBUser, password_error
 
 log = logging.getLogger('munimap.auth')
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/api/v1/auth', template_folder='templates')
-
-MIN_PASSWORD_LENGTH = 6
 
 
 @login_manager.user_loader
@@ -34,12 +32,6 @@ def _error(message, status=400):
     return jsonify({'error': message}), status
 
 
-def _password_error(password):
-    if not password or len(password) < MIN_PASSWORD_LENGTH:
-        return f'Das Passwort muss mindestens {MIN_PASSWORD_LENGTH} Zeichen lang sein'
-    return None
-
-
 # request.get_json() rejects anything that is not application/json with 415.
 # Together with SameSite=Lax cookies this keeps other sites from posting
 # here on a user's behalf: a cross-site JSON request needs a CORS preflight.
@@ -57,7 +49,10 @@ def login():
     if user.mb_user_valid_to is not None and datetime.date.today() > user.mb_user_valid_to:
         return _error('Benutzerkonto ist abgelaufen. Bitte kontaktieren Sie uns.', 403)
     if user.mb_user_login_count >= current_app.config['MAX_INVALID_LOGIN_ATTEMPTS']:
-        return _error('Zu viele ungültige Versuche. Bitte kontaktieren Sie uns.', 403)
+        # A successful password recovery resets the counter, so users with a
+        # mail address can unlock themselves.
+        return _error('Zu viele ungültige Versuche. Setzen Sie Ihr Passwort über „Passwort vergessen?“ '
+                      'zurück oder wenden Sie sich an uns.', 403)
     if not user.check_password(data.get('password', '')):
         user.mb_user_login_count += 1
         db.session.commit()
@@ -88,7 +83,7 @@ def change_password():
     data = request.get_json()
     if not current_user.check_password(data.get('passwordOld', '')):
         return _error('Das alte Passwort ist nicht korrekt')
-    error = _password_error(data.get('password'))
+    error = password_error(data.get('password'))
     if error:
         return _error(error)
     current_user.update_password(data['password'])
@@ -145,7 +140,7 @@ def set_recovered_password(token):
     if verify is None:
         return _error('Der Link ist ungültig oder abgelaufen. Bitte fordern Sie einen neuen an.', 404)
     data = request.get_json()
-    error = _password_error(data.get('password'))
+    error = password_error(data.get('password'))
     if error:
         return _error(error)
 

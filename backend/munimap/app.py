@@ -11,10 +11,12 @@ from munimap.app_layers_def import prepare_layers_def, prepare_catalog_names, pr
 from munimap.export import export_bp
 from munimap.munimap_transport.views import transport_api
 from munimap.admin.views import admin_bp
+import munimap.admin.accounts  # noqa: F401 — registers the user/group routes on admin_bp
 from munimap.auth.views import auth_bp
 from munimap.projects.views import projects_bp
 from munimap.cli import register_cli
 from munimap.site_info import SITE_INFO
+from munimap.csrf import csrf_token
 from munimap.extensions import db, login_manager, database_uri
 from munimap.model import MBGroup, MBUser
 from sqlalchemy.exc import SQLAlchemyError
@@ -71,7 +73,8 @@ def _configure_auth(app):
 def _warn_if_no_admin(app):
     """Point to `flask create-admin` while no user can open the admin interface.
 
-    Goes to the server log only; on the shared database admins always exist.
+    Goes to the server log only; on a database taken over from the AngularJS
+    app admins already exist.
     """
     admin_groups = app.config['ADMIN_GROUPS']
     try:
@@ -178,7 +181,7 @@ def create_app(config_path=None):
 
     @app.context_processor
     def inject_site_info():
-        return {'site': SITE_INFO}
+        return {'site': SITE_INFO, 'csrf_token': csrf_token}
 
     # User database (users, groups, protected layers/projects, saved settings).
     # Schema changes go through Alembic only; see munimap/alembic/.

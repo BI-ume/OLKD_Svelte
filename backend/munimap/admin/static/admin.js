@@ -1,4 +1,5 @@
-/* OLKD Admin – client logic for the YAML config editor. */
+/* OLKD Admin – client logic for the YAML config editor and section switching.
+   Users and groups live in accounts.js. */
 
 // ── State ─────────────────────────────────────────────────────────────────
 var activeSection = 'app';
@@ -28,14 +29,15 @@ function show(el) { el.classList.remove('hidden'); }
 function hide(el) { el.classList.add('hidden'); }
 
 // ── API ───────────────────────────────────────────────────────────────────
-// The session cookie authenticates; the header marks the request as coming
-// from this page (see require_admin_for_api in views.py).
+// The session cookie authenticates; the CSRF token (csrfHeaders() in
+// session.js) proves the request comes from this page.
 async function apiFetch(url, opts) {
   opts = opts || {};
-  opts.headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, opts.headers || {});
+  opts.headers = csrfHeaders(opts.headers);
   var res = await fetch(url, opts);
-  // Session expired, logged out in another tab, or admin rights revoked:
-  // the server renders the right page on reload.
+  // Session expired, logged out in another tab, admin rights revoked, or the
+  // token changed (login/logout elsewhere): the server renders the right
+  // page, with a fresh token, on reload.
   if (res.status === 401 || res.status === 403) {
     window.location.reload();
     return null;
@@ -44,10 +46,23 @@ async function apiFetch(url, opts) {
 }
 
 // ── Section switching ─────────────────────────────────────────────────────
+// 'app' and 'layers' are the YAML editors below; 'users' and 'groups' are
+// rendered by accounts.js into #accounts-view.
+var accountsView = document.getElementById('accounts-view');
+
+function isAccountsSection(section) {
+  return Accounts.sections.indexOf(section) > -1;
+}
+
 function switchSection(section) {
-  if (section === activeSection && !listView.classList.contains('hidden')) return false;
-  if (dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return false;
+  // Already on this YAML list: nothing to do. Account sections always reload,
+  // so clicking them again leads back from a form to the list.
+  var onSameYamlList = section === activeSection && !isAccountsSection(section) &&
+                       !listView.classList.contains('hidden');
+  if (onSameYamlList) return false;
+  if ((dirty || Accounts.isDirty()) && !confirm('Ungespeicherte Änderungen verwerfen?')) return false;
   dirty = false;
+  Accounts.discard();
   loadSection(section);
   return false;
 }
@@ -56,15 +71,29 @@ async function loadSection(section) {
   activeSection = section;
   activeFile = null;
 
-  document.getElementById('nav-app').classList.toggle('active', section === 'app');
-  document.getElementById('nav-layers').classList.toggle('active', section === 'layers');
+  document.querySelectorAll('.sidebar-nav li[data-section]').forEach(function(li) {
+    li.classList.toggle('active', li.dataset.section === section);
+  });
+  searchInput.value = '';
 
+  if (isAccountsSection(section)) {
+    hide(listView);
+    hide(editView);
+    show(accountsView);
+    await Accounts.open(section);
+    return;
+  }
+
+  hide(accountsView);
   var labels = { app: 'App-Konfigurationen', layers: 'Layer-Konfigurationen' };
   sectionTitle.textContent = labels[section];
-
-  searchInput.value = '';
   showListView();
   await fetchFileList();
+}
+
+function onSearch() {
+  if (isAccountsSection(activeSection)) Accounts.search(searchInput.value);
+  else renderTable();
 }
 
 // ── List view ─────────────────────────────────────────────────────────────
@@ -239,5 +268,5 @@ function escHtml(s) {
 }
 
 // ── Start ─────────────────────────────────────────────────────────────────
+// loadSection('app') runs from admin_index.html once accounts.js is loaded
 initEditor();
-loadSection('app');

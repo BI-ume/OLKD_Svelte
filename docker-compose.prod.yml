@@ -16,7 +16,7 @@ services:
       - FLASK_ENV=production
       - FLASK_APP=munimap.app:create_app  # for `flask create-admin` / `flask set-password`
       - PROXY_HASH_SALT=  # set a stable secret before deploying
-      - DATABASE_URL=  # the shared user database (postgresql://...); never run Alembic against it from here
+      - DATABASE_URL=  # the user database (postgresql://...), munimap schema; schema changes only via reviewed Alembic migrations
       - SECRET_KEY=  # signs the login session cookies; set a stable random secret before deploying
       - SESSION_COOKIE_SECURE=true  # cookies only over HTTPS
       - PUBLIC_URL=  # e.g. https://www.bielefeld.de/... — base for links in password recovery mails

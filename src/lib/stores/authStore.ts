@@ -7,6 +7,10 @@
  * backend who is logged in. Callers refresh on mount and when the tab regains
  * focus, since a login or logout in another tab or page emits no event here
  * (see Sidebar.svelte).
+ *
+ * Writes to the backend need the session's CSRF token (backend/munimap/csrf.py)
+ * in a header; /me and the login/logout answers hand it out, csrfHeaders()
+ * adds it to a request.
  */
 import { writable, derived } from 'svelte/store';
 
@@ -28,42 +32,67 @@ interface AuthState {
 
 const AUTH_API = '/api/v1/auth';
 
+// Not part of the store state: nothing renders it, it only travels with writes
+let csrfToken = '';
+
+/** Headers for a write request, with the session's CSRF token. */
+export function csrfHeaders(extra: Record<string, string> = {}): Record<string, string> {
+	return { ...extra, 'X-CSRF-Token': csrfToken };
+}
+
 function createAuthStore() {
 	const { subscribe, set } = writable<AuthState>({ user: null });
+
+	async function refresh(): Promise<void> {
+		try {
+			const res = await fetch(`${AUTH_API}/me`);
+			if (!res.ok) return;
+			const data = await res.json();
+			csrfToken = data.csrfToken ?? '';
+			set({ user: data.user ?? null });
+		} catch {
+			/* offline or backend down: leave the state as it is */
+		}
+	}
 
 	return {
 		subscribe,
 
 		/** Ask the backend who is logged in. Keeps the state if it cannot be reached. */
-		async refresh(): Promise<void> {
-			try {
-				const res = await fetch(`${AUTH_API}/me`);
-				if (!res.ok) return;
-				const data = await res.json();
-				set({ user: data.user ?? null });
-			} catch {
-				/* offline or backend down: leave the state as it is */
-			}
-		},
+		refresh,
 
 		/** Log in; on failure the result carries the backend's (German) message. */
 		async login(username: string, password: string): Promise<LoginResult> {
-			const res = await fetch(`${AUTH_API}/login`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ username, password })
-			});
-			const data = await res.json().catch(() => ({}));
+			const send = () =>
+				fetch(`${AUTH_API}/login`, {
+					method: 'POST',
+					headers: csrfHeaders({ 'Content-Type': 'application/json' }),
+					body: JSON.stringify({ username, password })
+				});
+
+			if (!csrfToken) await refresh();
+			let res = await send();
+			let data = await res.json().catch(() => ({}));
+			// The token changes with every login/logout, also in other tabs and on
+			// /admin; fetch the current one and try once more.
+			if (data.code === 'csrf') {
+				await refresh();
+				res = await send();
+				data = await res.json().catch(() => ({}));
+			}
 			if (!res.ok) {
 				return { ok: false, error: data.error ?? 'Anmeldung fehlgeschlagen.' };
 			}
+			csrfToken = data.csrfToken ?? '';
 			set({ user: data.user });
 			return { ok: true };
 		},
 
 		async logout(): Promise<void> {
 			try {
-				await fetch(`${AUTH_API}/logout`, { method: 'POST' });
+				const res = await fetch(`${AUTH_API}/logout`, { method: 'POST', headers: csrfHeaders() });
+				const data = await res.json().catch(() => ({}));
+				csrfToken = data.csrfToken ?? '';
 			} finally {
 				set({ user: null });
 			}

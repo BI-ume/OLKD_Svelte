@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{{ heading }} – bielefeldGEOCLIENT</title>
   <link rel="stylesheet" href="{{ url_for('admin.static', filename='admin.css') }}">
 </head>
@@ -27,7 +28,9 @@
 </div>
 
 <div class="container page-content">
-  <form id="login-form" class="login-form">
+  {# session.js sends the login as JSON. method="post" keeps the credentials out of the
+     URL (history, server logs) if the form is submitted before the script has loaded. #}
+  <form id="login-form" class="login-form" method="post">
     <div class="form-group">
       <label for="username-input">Benutzername</label>
       <input type="text" class="form-control" id="username-input" name="username"

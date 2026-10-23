@@ -4,6 +4,7 @@ import logging
 from flask import Blueprint, current_app, jsonify, render_template, request
 from flask_login import current_user, login_required, login_user, logout_user
 
+from munimap.csrf import check_csrf, csrf_token, rotate_csrf_token
 from munimap.extensions import db, login_manager
 from munimap.mail import send_mail
 from munimap.model import EmailVerification, MBUser, password_error
@@ -32,9 +33,13 @@ def _error(message, status=400):
     return jsonify({'error': message}), status
 
 
-# request.get_json() rejects anything that is not application/json with 415.
-# Together with SameSite=Lax cookies this keeps other sites from posting
-# here on a user's behalf: a cross-site JSON request needs a CORS preflight.
+@auth_bp.before_request
+def require_csrf_token():
+    return check_csrf()
+
+
+# Writes carry the CSRF token (munimap/csrf.py); request.get_json() also
+# rejects anything that is not application/json with 415.
 
 @auth_bp.post('/login')
 def login():
@@ -61,20 +66,19 @@ def login():
     login_user(user, remember=True)
     user.mb_user_login_count = 0
     db.session.commit()
-    return jsonify({'user': user.to_session_dict()})
+    return jsonify({'user': user.to_session_dict(), 'csrfToken': rotate_csrf_token()})
 
 
 @auth_bp.post('/logout')
 def logout():
     logout_user()
-    return jsonify({'ok': True})
+    return jsonify({'ok': True, 'csrfToken': rotate_csrf_token()})
 
 
 @auth_bp.get('/me')
 def me():
-    if not current_user.is_authenticated:
-        return jsonify({'user': None})
-    return jsonify({'user': current_user.to_session_dict()})
+    user = current_user.to_session_dict() if current_user.is_authenticated else None
+    return jsonify({'user': user, 'csrfToken': csrf_token()})
 
 
 @auth_bp.post('/password')
@@ -150,6 +154,7 @@ def set_recovered_password(token):
     db.session.delete(verify)
     db.session.commit()
     if user.is_disabled:
-        return jsonify({'message': 'Passwort geändert', 'user': None})
+        return jsonify({'message': 'Passwort geändert', 'user': None, 'csrfToken': csrf_token()})
     login_user(user)
-    return jsonify({'message': 'Passwort geändert', 'user': user.to_session_dict()})
+    return jsonify({'message': 'Passwort geändert', 'user': user.to_session_dict(),
+                    'csrfToken': rotate_csrf_token()})

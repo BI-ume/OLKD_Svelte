@@ -1,6 +1,14 @@
 /* Login form and logout links of the server-rendered pages (/admin, /projects).
  * The session lives in a cookie; after either action the page reloads and
- * the server renders what the new session may see. */
+ * the server renders what the new session may see.
+ *
+ * Writes carry the session's CSRF token (munimap/csrf.py), which the server
+ * puts into <meta name="csrf-token">. admin.js uses csrfHeaders() too. */
+
+function csrfHeaders(extra) {
+  var meta = document.querySelector('meta[name="csrf-token"]');
+  return Object.assign({ 'X-CSRF-Token': meta ? meta.content : '' }, extra || {});
+}
 
 var loginForm = document.getElementById('login-form');
 if (loginForm) {
@@ -12,7 +20,7 @@ if (loginForm) {
     try {
       res = await fetch('/api/v1/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: csrfHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           username: loginForm.username.value.trim(),
           password: loginForm.password.value
@@ -36,7 +44,7 @@ if (loginForm) {
 document.querySelectorAll('[data-logout]').forEach(function(link) {
   link.addEventListener('click', async function(e) {
     e.preventDefault();
-    await fetch('/api/v1/auth/logout', { method: 'POST' });
+    await fetch('/api/v1/auth/logout', { method: 'POST', headers: csrfHeaders() });
     window.location.reload();
   });
 });

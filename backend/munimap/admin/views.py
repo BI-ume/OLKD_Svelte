@@ -9,6 +9,7 @@ import logging
 from flask import Blueprint, current_app, jsonify, render_template, request
 from flask_login import current_user
 
+from munimap.csrf import check_csrf
 from munimap.layers import load_layers_config, create_anol_layers
 
 log = logging.getLogger('munimap.admin')
@@ -39,14 +40,7 @@ def require_admin_for_api():
         return jsonify({'error': 'Nicht angemeldet'}), 401
     if not current_user.is_admin:
         return jsonify({'error': 'Keine Admin-Berechtigung'}), 403
-    # Writes send raw YAML, so the JSON-only rule of the auth API does not
-    # apply. A custom header cannot be sent cross-origin without a CORS
-    # preflight, which fails for cookie requests — this keeps other sites,
-    # including other *.bielefeld.de hosts that SameSite=Lax does not stop,
-    # from writing here with an admin's session.
-    if request.method not in ('GET', 'HEAD') and request.headers.get('X-Requested-With') != 'XMLHttpRequest':
-        return jsonify({'error': 'Ungültige Anfrage'}), 400
-    return None
+    return check_csrf()
 
 
 # ── Filename validation ───────────────────────────────────────────────────────

@@ -2,8 +2,7 @@
 the first start with an empty database, and admins locked out of it.
 
 Run inside the backend, e.g. `docker compose exec backend flask create-admin <name>`.
-Both commands act on DATABASE_URL — on the test and production servers that
-is the shared user database.
+Both commands act on the database DATABASE_URL points to.
 """
 import datetime
 

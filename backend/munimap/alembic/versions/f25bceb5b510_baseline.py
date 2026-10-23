@@ -5,7 +5,7 @@ Revises:
 Create Date: 2026-10-02
 
 Carries the revision ID of the AngularJS app's newest migration
-(make_timestamp_tz_aware), so the shared database, which is already at that
+(make_timestamp_tz_aware), so an AngularJS database, which is already at that
 revision, counts as up to date and this migration never runs against it.
 It only builds fresh databases (local SQLite development).
 

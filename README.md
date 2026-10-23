@@ -146,7 +146,11 @@ FLASK_APP=munimap.app:create_app flask run --host=0.0.0.0 --port=8080
 - `GET /static_geojson/<filename>` - Static GeoJSON files
 - `GET /health` - Health check
 - `/api/v1/auth/...` - Login, logout, current user, password change and recovery
-- `/admin/...` - Admin interface and its API (members of an admin group)
+- `/admin/...` - Admin interface and its API (members of an admin group): app/layer
+  configs, users, groups
+- Writes to `/admin/api` and `/api/v1/auth` need the session's CSRF token in the
+  `X-CSRF-Token` header (from `GET /api/v1/auth/me`, or `<meta name="csrf-token">` on
+  the server-rendered pages)
 - `GET /projects` - Project list of the logged-in user
 
 ## Development Workflow

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ heading }} – bielefeldGEOCLIENT</title>
+  <link rel="stylesheet" href="{{ url_for('admin.static', filename='admin.css') }}">
+</head>
+<body class="standalone">
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-login" viewBox="0 0 16 16">
+    <path d="M10 2H5v2h3v8H5v2h5V2zM4 5L1 8l3 3V9h3V7H4V5z" transform="scale(-1,1) translate(-16,0)"/>
+  </symbol>
+</svg>
+
+<nav class="page-navbar">
+  <div class="container">
+    <img src="{{ url_for('admin.static', filename='logo-header.svg') }}" alt="bielefeldGEOCLIENT">
+  </div>
+</nav>
+
+<div class="page-title">
+  <div class="container">
+    <h2>{{ heading }}</h2>
+  </div>
+</div>
+
+<div class="container page-content">
+  <form id="login-form" class="login-form">
+    <div class="form-group">
+      <label for="username-input">Benutzername</label>
+      <input type="text" class="form-control" id="username-input" name="username"
+             autocomplete="username" autofocus required>
+    </div>
+    <div class="form-group">
+      <label for="password-input">Passwort</label>
+      <input type="password" class="form-control" id="password-input" name="password"
+             autocomplete="current-password" required>
+    </div>
+    <button type="submit" class="btn btn-success">
+      <svg class="icon"><use href="#i-login"/></svg> Anmelden
+    </button>
+    <p id="login-error" class="login-error"></p>
+  </form>
+
+  {% include '_contact.html' %}
+  {% include '_footer.html' %}
+</div>
+
+<script src="{{ url_for('admin.static', filename='session.js') }}"></script>
+</body>
+</html>

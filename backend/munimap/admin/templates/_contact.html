@@ -1,0 +1,15 @@
+<div class="no-access">
+  <p><strong>Kein Zugang?</strong></p>
+  <p>
+    Melden Sie sich gerne über <a href="mailto:{{ site.contact.email }}">E-Mail</a>
+    oder zu den üblichen Geschäftszeiten telefonisch unter
+    {% for phone in site.contact.phones -%}
+      <a href="tel:{{ phone.tel }}">{{ phone.label }}</a>{% if not loop.last %} oder {% endif %}
+    {%- endfor %}.
+  </p>
+  <p>
+    oder wechseln Sie zu unseren
+    <a href="{{ site.contact.publicServicesUrl }}"
+       target="_blank" rel="noopener noreferrer">öffentlichen Diensten</a>.
+  </p>
+</div>

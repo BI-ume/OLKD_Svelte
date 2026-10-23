@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kein Zugriff – bielefeldGEOCLIENT</title>
+  <link rel="stylesheet" href="{{ url_for('admin.static', filename='admin.css') }}">
+</head>
+<body class="standalone">
+
+<nav class="page-navbar">
+  <div class="container">
+    <img src="{{ url_for('admin.static', filename='logo-header.svg') }}" alt="bielefeldGEOCLIENT">
+  </div>
+</nav>
+
+<div class="page-title">
+  <div class="container">
+    <h2>Kein Zugriff</h2>
+  </div>
+</div>
+
+<div class="container page-content">
+  <p>
+    Sie sind als <strong>{{ current_user.name }}</strong> angemeldet, haben aber keine
+    Berechtigung für die Admin-Oberfläche.
+  </p>
+  <p>
+    <a href="{{ url_for('projects.projects') }}" class="btn btn-default btn-sm">Projektliste</a>
+    <a href="/app/" class="btn btn-default btn-sm">Zur Karte</a>
+  </p>
+
+  {% include '_footer.html' %}
+</div>
+
+<script src="{{ url_for('admin.static', filename='session.js') }}"></script>
+</body>
+</html>

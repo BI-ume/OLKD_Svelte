@@ -1,9 +1,10 @@
 import { writable, derived, get } from 'svelte/store';
-import type { AppConfig, LayersDef, ConfigApiResponse } from '$lib/layers/types';
+import type { AppConfig, LayersDef, ConfigApiResponse, SiteInfo } from '$lib/layers/types';
 
 interface ConfigState {
 	app: AppConfig | null;
 	layers: LayersDef | null;
+	site: SiteInfo | null;
 	loading: boolean;
 	error: string | null;
 	configId: string | null;
@@ -13,6 +14,7 @@ function createConfigStore() {
 	const { subscribe, set, update } = writable<ConfigState>({
 		app: null,
 		layers: null,
+		site: null,
 		loading: false,
 		error: null,
 		configId: null
@@ -39,6 +41,7 @@ function createConfigStore() {
 				set({
 					app: data.app,
 					layers: data.layers,
+					site: data.site,
 					loading: false,
 					error: null,
 					configId
@@ -60,6 +63,7 @@ function createConfigStore() {
 			set({
 				app,
 				layers,
+				site: null,
 				loading: false,
 				error: null,
 				configId
@@ -73,6 +77,7 @@ function createConfigStore() {
 			set({
 				app: null,
 				layers: null,
+				site: null,
 				loading: false,
 				error: null,
 				configId: null
@@ -93,6 +98,7 @@ export const configStore = createConfigStore();
 // Derived stores for convenient access
 export const appConfig = derived(configStore, ($config) => $config.app);
 export const layersConfig = derived(configStore, ($config) => $config.layers);
+export const siteInfo = derived(configStore, ($config) => $config.site);
 export const mapConfig = derived(configStore, ($config) => $config.app?.map);
 export const componentsConfig = derived(configStore, ($config) => $config.app?.components);
 export const isLoading = derived(configStore, ($config) => $config.loading);

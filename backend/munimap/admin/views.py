@@ -1,13 +1,13 @@
 import os
 import re
 import time
-import base64
 import tempfile
 import shutil
 import yaml
 import logging
 
-from flask import Blueprint, Response, current_app, jsonify, render_template, request
+from flask import Blueprint, current_app, jsonify, render_template, request
+from flask_login import current_user
 
 from munimap.layers import load_layers_config, create_anol_layers
 
@@ -26,26 +26,27 @@ _RELOAD_FLAG = '.admin_reload'
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
 
-def _check_auth():
-    """Return True when request carries a valid admin token, or no token is configured."""
-    token = current_app.config.get('ADMIN_TOKEN', '')
-    if not token:
-        return True  # dev fallback: open access when no token configured
+@admin_bp.before_request
+def require_admin_for_api():
+    """Every /admin/api/ route needs a logged-in member of an admin group.
 
-    auth = request.headers.get('Authorization', '')
-    if auth.startswith('Bearer '):
-        return auth[7:].strip() == token
-    if auth.startswith('Basic '):
-        try:
-            _, password = base64.b64decode(auth[6:]).decode().split(':', 1)
-            return password == token
-        except Exception:
-            pass
-    return False
-
-
-def _unauthorized():
-    return jsonify({'error': 'Nicht autorisiert'}), 401
+    The pages decide what to render themselves (see index()); the static
+    files stay public so the login page can be styled.
+    """
+    if not request.path.startswith('/admin/api/'):
+        return None
+    if not current_user.is_authenticated:
+        return jsonify({'error': 'Nicht angemeldet'}), 401
+    if not current_user.is_admin:
+        return jsonify({'error': 'Keine Admin-Berechtigung'}), 403
+    # Writes send raw YAML, so the JSON-only rule of the auth API does not
+    # apply. A custom header cannot be sent cross-origin without a CORS
+    # preflight, which fails for cookie requests — this keeps other sites,
+    # including other *.bielefeld.de hosts that SameSite=Lax does not stop,
+    # from writing here with an admin's session.
+    if request.method not in ('GET', 'HEAD') and request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+        return jsonify({'error': 'Ungültige Anfrage'}), 400
+    return None
 
 
 # ── Filename validation ───────────────────────────────────────────────────────
@@ -79,39 +80,22 @@ def _touch_reload_flag(directory):
 @admin_bp.get('/')
 @admin_bp.get('')
 def index():
+    if not current_user.is_authenticated:
+        return render_template('login.html', heading='Admin-Anmeldung')
+    if not current_user.is_admin:
+        return render_template('no_access.html'), 403
     return render_template('admin_index.html')
-
-
-@admin_bp.get('/projects')
-def projects():
-    app_config_dir = current_app.config.get('APP_CONFIG_DIR', '')
-    names = [f[:-5] for f in _list_yamls(app_config_dir)] if app_config_dir else []
-    return render_template('admin_projects.html', projects=names)
-
-
-# ── Auth ──────────────────────────────────────────────────────────────────────
-
-@admin_bp.post('/api/verify')
-def verify_token():
-    """Validate the admin token without returning any data."""
-    if not _check_auth():
-        return _unauthorized()
-    return jsonify({'ok': True})
 
 
 # ── App-configs CRUD ──────────────────────────────────────────────────────────
 
 @admin_bp.get('/api/configs/app')
 def list_app_configs():
-    if not _check_auth():
-        return _unauthorized()
     return jsonify({'files': _list_yamls(current_app.config['APP_CONFIG_DIR'])})
 
 
 @admin_bp.get('/api/configs/app/<name>')
 def get_app_config(name):
-    if not _check_auth():
-        return _unauthorized()
     name = _safe_name(name)
     if name is None:
         return jsonify({'error': 'Ungültiger Dateiname'}), 400
@@ -123,8 +107,6 @@ def get_app_config(name):
 
 @admin_bp.put('/api/configs/app/<name>')
 def save_app_config(name):
-    if not _check_auth():
-        return _unauthorized()
     name = _safe_name(name)
     if name is None:
         return jsonify({'error': 'Ungültiger Dateiname'}), 400
@@ -141,8 +123,6 @@ def save_app_config(name):
 
 @admin_bp.post('/api/configs/app/<name>')
 def create_app_config(name):
-    if not _check_auth():
-        return _unauthorized()
     name = _safe_name(name)
     if name is None:
         return jsonify({'error': 'Ungültiger Dateiname'}), 400
@@ -162,8 +142,6 @@ def create_app_config(name):
 
 @admin_bp.delete('/api/configs/app/<name>')
 def delete_app_config(name):
-    if not _check_auth():
-        return _unauthorized()
     name = _safe_name(name)
     if name is None:
         return jsonify({'error': 'Ungültiger Dateiname'}), 400
@@ -178,15 +156,11 @@ def delete_app_config(name):
 
 @admin_bp.get('/api/configs/layers')
 def list_layers_configs():
-    if not _check_auth():
-        return _unauthorized()
     return jsonify({'files': _list_yamls(current_app.config['LAYERS_CONF_DIR'])})
 
 
 @admin_bp.get('/api/configs/layers/<name>')
 def get_layers_config(name):
-    if not _check_auth():
-        return _unauthorized()
     name = _safe_name(name)
     if name is None:
         return jsonify({'error': 'Ungültiger Dateiname'}), 400
@@ -198,8 +172,6 @@ def get_layers_config(name):
 
 @admin_bp.put('/api/configs/layers/<name>')
 def save_layers_config(name):
-    if not _check_auth():
-        return _unauthorized()
     name = _safe_name(name)
     if name is None:
         return jsonify({'error': 'Ungültiger Dateiname'}), 400
@@ -231,8 +203,6 @@ def save_layers_config(name):
 
 @admin_bp.post('/api/configs/layers/<name>')
 def create_layers_config(name):
-    if not _check_auth():
-        return _unauthorized()
     name = _safe_name(name)
     if name is None:
         return jsonify({'error': 'Ungültiger Dateiname'}), 400
@@ -253,8 +223,6 @@ def create_layers_config(name):
 
 @admin_bp.delete('/api/configs/layers/<name>')
 def delete_layers_config(name):
-    if not _check_auth():
-        return _unauthorized()
     name = _safe_name(name)
     if name is None:
         return jsonify({'error': 'Ungültiger Dateiname'}), 400
@@ -270,8 +238,6 @@ def delete_layers_config(name):
 
 @admin_bp.post('/api/reload')
 def reload_layers():
-    if not _check_auth():
-        return _unauthorized()
     app = current_app._get_current_object()
     try:
         cfg = load_layers_config(

@@ -359,6 +359,16 @@ label { display: inline-block; margin-bottom: 5px; font-weight: 700; }
 }
 
 .project-panel.collapsed .panel-body { display: none; }
+
+.badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 400;
+  background: var(--color-bg-item);
+  color: var(--color-text-muted);
+}
 .project-panel.collapsed .panel-heading { border-bottom: 0; }
 
 .profile-list { list-style: none; margin: 0; padding: 0; }

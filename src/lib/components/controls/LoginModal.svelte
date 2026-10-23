@@ -7,10 +7,12 @@
 
 	let { onClose }: Props = $props();
 
-	let token = $state('');
+	let username = $state('');
+	let password = $state('');
 	let error = $state('');
 	let busy = $state(false);
 	let inputEl = $state<HTMLInputElement | null>(null);
+	let passwordEl = $state<HTMLInputElement | null>(null);
 	let dialogEl = $state<HTMLDialogElement | null>(null);
 
 	// showModal() gives focus trapping, Escape handling and an inert background.
@@ -23,19 +25,19 @@
 
 	async function submit(e: Event) {
 		e.preventDefault();
-		const value = token.trim();
-		if (!value || busy) return;
+		const name = username.trim();
+		if (!name || !password || busy) return;
 
 		busy = true;
 		error = '';
 		try {
-			const ok = await authStore.login(value);
-			if (ok) {
+			const result = await authStore.login(name, password);
+			if (result.ok) {
 				dialogEl?.close();
 			} else {
-				error = 'Ungültiger Token.';
-				token = '';
-				inputEl?.focus();
+				error = result.error;
+				password = '';
+				passwordEl?.focus();
 			}
 		} catch {
 			error = 'Anmeldung fehlgeschlagen. Server nicht erreichbar?';
@@ -69,14 +71,23 @@
 
 	<div class="dialog-content">
 		<form onsubmit={submit}>
-			<label for="admin-token">Admin-Token</label>
+			<label for="login-username">Benutzername</label>
 			<input
-				id="admin-token"
+				id="login-username"
+				type="text"
+				autocomplete="username"
+				bind:value={username}
+				bind:this={inputEl}
+				disabled={busy}
+			/>
+
+			<label for="login-password">Passwort</label>
+			<input
+				id="login-password"
 				type="password"
 				autocomplete="current-password"
-				placeholder="Token eingeben..."
-				bind:value={token}
-				bind:this={inputEl}
+				bind:value={password}
+				bind:this={passwordEl}
 				disabled={busy}
 			/>
 
@@ -88,7 +99,7 @@
 				<button type="button" class="cancel-btn" onclick={() => dialogEl?.close()} disabled={busy}>
 					Abbrechen
 				</button>
-				<button type="submit" class="submit-btn" disabled={busy || !token.trim()}>
+				<button type="submit" class="submit-btn" disabled={busy || !username.trim() || !password}>
 					{busy ? 'Anmelden...' : 'Anmelden'}
 				</button>
 			</div>
@@ -159,6 +170,10 @@
 		font-size: 13px;
 		font-weight: 500;
 		color: #333;
+	}
+
+	input + label {
+		margin-top: 12px;
 	}
 
 	input {

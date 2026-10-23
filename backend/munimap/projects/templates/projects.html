@@ -34,12 +34,14 @@
 
 <nav class="page-navbar">
   <div class="container" style="display:flex;align-items:center;justify-content:space-between">
-    <a href="/admin/">
+    <a href="/app/">
       <img src="{{ url_for('admin.static', filename='logo-header.svg') }}" alt="bielefeldGEOCLIENT">
     </a>
-    <a href="/admin/" class="btn btn-default btn-sm">
+    {% if current_user.is_admin %}
+    <a href="{{ url_for('admin.index') }}" class="btn btn-default btn-sm">
       <svg class="icon"><use href="#i-cog"/></svg> Admin-Oberfläche
     </a>
+    {% endif %}
   </div>
 </nav>
 
@@ -52,21 +54,24 @@
 <div class="container page-content">
   {% if projects %}
     {% for project in projects %}
-    <div class="project-panel" data-project="{{ project }}">
+    <div class="project-panel" data-project="{{ project.name }}">
       <div class="panel-heading">
         <h3>
           <button type="button" class="panel-toggle" aria-expanded="false">
             <svg class="icon chevron"><use href="#i-chevron-right"/></svg>
-            {{ project }}
+            {{ project.name }}
+            {% if current_user.is_admin and project.protected %}<span class="badge">geschützt</span>{% endif %}
             <span class="profile-count"></span>
           </button>
         </h3>
-        <a href="/app/{{ project }}/" class="btn btn-success btn-sm">
+        <a href="/app/{{ project.name }}/" class="btn btn-success btn-sm">
           <svg class="icon"><use href="#i-marker"/></svg> Karte öffnen
         </a>
-        <a href="/admin/" class="btn btn-default btn-sm">
+        {% if current_user.is_admin %}
+        <a href="{{ url_for('admin.index') }}" class="btn btn-default btn-sm">
           <svg class="icon"><use href="#i-pencil"/></svg> Konfiguration bearbeiten
         </a>
+        {% endif %}
         <button type="button" class="btn btn-default btn-sm import-btn">
           <svg class="icon"><use href="#i-upload"/></svg> Profil importieren
         </button>
@@ -94,49 +99,22 @@
       </div>
     </div>
   {% else %}
-  <p class="text-muted">Keine App-Konfigurationen gefunden.</p>
+  <p class="text-muted">Für Ihr Konto sind keine Projekte freigegeben.</p>
   {% endif %}
 
   <input type="file" id="import-input" accept=".json,application/json" class="hidden">
 
-  <div class="page-footer site-footer">
-    <span>&copy; Stadt Bielefeld, Amt für Geoinformation und Kataster</span>
-    <ul class="footer-links">
-      <li id="logout-item" class="hidden">
-        <a href="#" id="logout-link">Abmelden (Admin)</a>
-      </li>
-      <li>
-        <a href="https://stadtplan.bielefeld.de/pages/about" target="_blank" rel="noopener noreferrer">
-          Impressum
-        </a>
-      </li>
-      <li>
-        <a href="https://stadtplan.bielefeld.de/pages/nutzungsbedingungen" target="_blank" rel="noopener noreferrer">
-          Nutzungsbedingungen
-        </a>
-      </li>
-    </ul>
-  </div>
+  {% include '_footer.html' %}
 </div>
 
+<script src="{{ url_for('admin.static', filename='session.js') }}"></script>
 <script>
 // Profiles are saved by the map app in localStorage (see src/lib/profiles.ts).
 // This page can read them because it is served from the same origin
-// (in dev via the Vite proxy at :5173/admin/..., in prod via nginx).
+// (in dev via the Vite proxy at :5173/projects, in prod via nginx).
 var STORAGE_KEY = 'olkd_map_profiles';
 var importInput = document.getElementById('import-input');
 var importTargetProject = null;
-
-// Logout is only offered when an admin session exists in this tab.
-if (sessionStorage.getItem('admin_token')) {
-  document.getElementById('logout-item').classList.remove('hidden');
-}
-
-document.getElementById('logout-link').addEventListener('click', function(e) {
-  e.preventDefault();
-  sessionStorage.removeItem('admin_token');
-  window.location.href = '/admin/';
-});
 
 function loadProfiles() {
   try {

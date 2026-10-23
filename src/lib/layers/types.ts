@@ -352,9 +352,24 @@ export interface AppConfig {
 }
 
 // API response structure
+// Contact details and footer links, the same for every app
+// (backend/munimap/site_info.py)
+export interface SiteInfo {
+	copyright: string;
+	imprintUrl: string;
+	termsUrl: string;
+	contact: {
+		email: string;
+		emailSubject: string;
+		phones: { label: string; tel: string }[];
+		publicServicesUrl: string;
+	};
+}
+
 export interface ConfigApiResponse {
 	app: AppConfig;
 	layers: LayersDef;
+	site: SiteInfo;
 }
 
 // URL configuration for proxies

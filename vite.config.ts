@@ -33,6 +33,10 @@ export default defineConfig({
 			'/admin': {
 				target: backendUrl,
 				changeOrigin: true
+			},
+			'/projects': {
+				target: backendUrl,
+				changeOrigin: true
 			}
 		}
 	}

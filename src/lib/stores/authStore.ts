@@ -1,82 +1,86 @@
 /**
- * Admin session state for the map app footer.
+ * Login state of the map app.
  *
- * The admin login (see backend/munimap/admin) stores a Bearer token in
- * sessionStorage under `admin_token`. sessionStorage is per-tab, so the footer
- * reflects the login state only within a tab where the admin logged in (e.g.
- * Login → back to the map in the same tab). Because sessionStorage does not
- * emit `storage` events in the same tab, callers should call refresh() on mount
- * and when the tab regains focus (see Sidebar.svelte).
- *
- * There is no real per-user identity yet (Phase 8.2); a logged-in admin is
- * shown with a fixed label.
+ * The session lives in a cookie set by the backend (/api/v1/auth, see
+ * backend/munimap/auth), shared by every tab and by the server-rendered
+ * pages (/admin, /projects). The store only mirrors it: refresh() asks the
+ * backend who is logged in. Callers refresh on mount and when the tab regains
+ * focus, since a login or logout in another tab or page emits no event here
+ * (see Sidebar.svelte).
  */
 import { writable, derived } from 'svelte/store';
 
-const ADMIN_TOKEN_KEY = 'admin_token';
+/** What the backend tells the frontend about the logged-in user. */
+export interface SessionUser {
+	id: number;
+	name: string;
+	firstname: string | null;
+	lastname: string | null;
+	groups: string[];
+	isAdmin: boolean;
+}
+
+export type LoginResult = { ok: true } | { ok: false; error: string };
 
 interface AuthState {
-	token: string | null;
+	user: SessionUser | null;
 }
 
-function readToken(): string | null {
-	if (typeof sessionStorage === 'undefined') return null;
-	try {
-		return sessionStorage.getItem(ADMIN_TOKEN_KEY);
-	} catch {
-		return null;
-	}
-}
+const AUTH_API = '/api/v1/auth';
 
 function createAuthStore() {
-	const { subscribe, set } = writable<AuthState>({ token: readToken() });
+	const { subscribe, set } = writable<AuthState>({ user: null });
 
 	return {
 		subscribe,
 
-		/** Re-read the token from sessionStorage (e.g. after returning from the admin login). */
-		refresh() {
-			set({ token: readToken() });
+		/** Ask the backend who is logged in. Keeps the state if it cannot be reached. */
+		async refresh(): Promise<void> {
+			try {
+				const res = await fetch(`${AUTH_API}/me`);
+				if (!res.ok) return;
+				const data = await res.json();
+				set({ user: data.user ?? null });
+			} catch {
+				/* offline or backend down: leave the state as it is */
+			}
 		},
 
-		/**
-		 * Verify a token against the backend and store it on success.
-		 * Returns true when the token was accepted.
-		 */
-		async login(token: string): Promise<boolean> {
-			const res = await fetch('/admin/api/verify', {
+		/** Log in; on failure the result carries the backend's (German) message. */
+		async login(username: string, password: string): Promise<LoginResult> {
+			const res = await fetch(`${AUTH_API}/login`, {
 				method: 'POST',
-				headers: { Authorization: `Bearer ${token}` }
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ username, password })
 			});
-			if (!res.ok) return false;
-
-			if (typeof sessionStorage !== 'undefined') {
-				try {
-					sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
-				} catch {
-					/* ignore */
-				}
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				return { ok: false, error: data.error ?? 'Anmeldung fehlgeschlagen.' };
 			}
-			set({ token });
-			return true;
+			set({ user: data.user });
+			return { ok: true };
 		},
 
-		logout() {
-			if (typeof sessionStorage !== 'undefined') {
-				try {
-					sessionStorage.removeItem(ADMIN_TOKEN_KEY);
-				} catch {
-					/* ignore */
-				}
+		async logout(): Promise<void> {
+			try {
+				await fetch(`${AUTH_API}/logout`, { method: 'POST' });
+			} finally {
+				set({ user: null });
 			}
-			set({ token: null });
 		}
 	};
 }
 
 export const authStore = createAuthStore();
 
-export const isLoggedIn = derived(authStore, ($a) => !!$a.token);
+export const isLoggedIn = derived(authStore, ($a) => $a.user !== null);
 
-/** Display name for a logged-in admin (no real user identity until Phase 8.2). */
-export const userName = derived(authStore, () => 'Admin');
+export const isAdmin = derived(authStore, ($a) => $a.user?.isAdmin ?? false);
+
+/** Full name if the account has one, otherwise the login name. */
+export const userName = derived(authStore, ($a) => {
+	const user = $a.user;
+	if (!user) return '';
+	const fullName = [user.firstname, user.lastname].filter(Boolean).join(' ');
+	return fullName || user.name;
+});

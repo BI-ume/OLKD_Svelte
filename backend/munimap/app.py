@@ -12,7 +12,9 @@ from munimap.export import export_bp
 from munimap.munimap_transport.views import transport_api
 from munimap.admin.views import admin_bp
 from munimap.auth.views import auth_bp
+from munimap.projects.views import projects_bp
 from munimap.cli import register_cli
+from munimap.site_info import SITE_INFO
 from munimap.extensions import db, login_manager, database_uri
 from munimap.model import MBGroup, MBUser
 from sqlalchemy.exc import SQLAlchemyError
@@ -159,6 +161,7 @@ def create_app(config_path=None):
     app.register_blueprint(transport_api)
     app.register_blueprint(admin_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(projects_bp)
 
     # Configuration
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -166,7 +169,10 @@ def create_app(config_path=None):
     app.config['APP_CONFIG_DIR'] = os.path.join(base_dir, 'configs', 'app_configs')
     app.config['STATIC_GEOJSON_DIR'] = os.path.join(base_dir, 'configs', 'static_geojson')
     app.config['PROXY_HASH_SALT'] = os.environ.get('PROXY_HASH_SALT', 'olkd-svelte-dev')
-    app.config['ADMIN_TOKEN'] = os.environ.get('ADMIN_TOKEN', '')
+
+    @app.context_processor
+    def inject_site_info():
+        return {'site': SITE_INFO}
 
     # User database (users, groups, protected layers/projects, saved settings).
     # Schema changes go through Alembic only; see munimap/alembic/.
@@ -184,9 +190,6 @@ def create_app(config_path=None):
     app.config['TIMETABLE_NIGHTLINE_CSV'] = os.environ.get('TIMETABLE_NIGHTLINE_CSV', None)
     app.config['TIMETABLE_NIGHTLINE_DOCUMENTS_BASE_URL'] = os.environ.get('TIMETABLE_NIGHTLINE_DOCUMENTS_BASE_URL', '')
     app.config['TIMETABLE_CACHE_DIR'] = os.environ.get('TIMETABLE_CACHE_DIR', '/tmp')
-
-    if not app.config['ADMIN_TOKEN']:
-        log.warning('ADMIN_TOKEN is not set — admin interface is unprotected')
 
     # Load layers configuration on startup
     _load_layers(app)
@@ -220,7 +223,8 @@ def create_app(config_path=None):
             )
             return jsonify({
                 'app': app_config,
-                'layers': layers_def
+                'layers': layers_def,
+                'site': SITE_INFO
             })
         except Exception as e:
             log.error(f"Error loading config: {e}")

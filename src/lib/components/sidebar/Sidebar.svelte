@@ -2,9 +2,9 @@
 	import { onMount } from 'svelte';
 	import { browser } from '$app/environment';
 	import { sidebarStore, sidebarIsOpen, sidebarShowCatalog, sidebarShowPrint, sidebarShowDraw } from '$lib/stores/sidebarStore';
-	import { configStore, componentsConfig } from '$lib/stores/configStore';
+	import { configStore, componentsConfig, siteInfo } from '$lib/stores/configStore';
 	import { helpStore } from '$lib/stores/helpStore';
-	import { authStore, isLoggedIn, userName } from '$lib/stores/authStore';
+	import { authStore, isLoggedIn, isAdmin, userName } from '$lib/stores/authStore';
 	import { SearchBox, LoginModal } from '$lib/components/controls';
 	import BackgroundSelection from './BackgroundSelection.svelte';
 	import OverlaySelection from './OverlaySelection.svelte';
@@ -26,15 +26,13 @@
 	let title = $derived($configStore.app?.app?.title ?? 'bielefeldGEOCLIENT');
 	let headerLogoLink = $derived($configStore.app?.app?.headerLogoLink ?? '#');
 
-	// Footer
-	const nutzungsbedingungenUrl = 'https://stadtplan.bielefeld.de/pages/nutzungsbedingungen';
-	const emailAddress = 'olkd@bielefeld.de';
-	const emailSubject = 'onlineKARTENdienst Stadt Bielefeld';
-
+	// Footer (links and contact from backend/munimap/site_info.py)
 	let mailtoHref = $derived.by(() => {
-		const subject = encodeURIComponent(emailSubject);
+		const contact = $siteInfo?.contact;
+		if (!contact) return null;
+		const subject = encodeURIComponent(contact.emailSubject);
 		const body = encodeURIComponent(browser ? 'Aktuelle URL: ' + window.location.href : '');
-		return `mailto:${emailAddress}?subject=${subject}&body=${body}`;
+		return `mailto:${contact.email}?subject=${subject}&body=${body}`;
 	});
 
 	function handleOpenPrint() {
@@ -56,8 +54,8 @@
 		const defaultOpen = $configStore.app?.sidebar?.defaultOpen ?? true;
 		sidebarStore.initialize(defaultOpen);
 
-		// Re-read the admin token when arriving and when the tab regains focus
-		// (e.g. returning from the admin login in the same tab).
+		// Ask the backend who is logged in when arriving and when the tab regains
+		// focus (e.g. after logging in or out on /admin or in another tab).
 		authStore.refresh();
 		const refresh = () => authStore.refresh();
 		window.addEventListener('focus', refresh);
@@ -128,20 +126,24 @@
 					</div>
 				{/if}
 				<div class="footer-links">
-					<a href={nutzungsbedingungenUrl} target="_blank" rel="noopener noreferrer">
-						Nutzungsbedingungen
-					</a>
+					{#if $siteInfo}
+						<a href={$siteInfo.termsUrl} target="_blank" rel="noopener noreferrer">
+							Nutzungsbedingungen
+						</a>
+					{/if}
 					{#if showHelp}
 						<button class="help-link" onclick={() => helpStore.start()} title="Hilfe-Tour starten">
 							Hilfe
 						</button>
 					{/if}
-					<a href={mailtoHref} class="email-link" title="Feedback senden">
-						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-							<path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-							<polyline points="22,6 12,13 2,6"></polyline>
-						</svg>
-					</a>
+					{#if mailtoHref}
+						<a href={mailtoHref} class="email-link" title="Feedback senden">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+								<polyline points="22,6 12,13 2,6"></polyline>
+							</svg>
+						</a>
+					{/if}
 				</div>
 				{#if showLogin}
 					{#if $isLoggedIn}
@@ -155,7 +157,10 @@
 							</span>
 							<div class="login-actions">
 								<button type="button" class="logout-link" onclick={handleLogout}>Abmelden</button>
-								<a href="/admin/projects">Projektliste</a>
+								{#if $isAdmin}
+									<a href="/admin/">Admin</a>
+								{/if}
+								<a href="/projects">Projektliste</a>
 							</div>
 						</div>
 					{:else}

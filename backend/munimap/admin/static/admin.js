@@ -1,7 +1,6 @@
 /* OLKD Admin – client logic for the YAML config editor. */
 
 // ── State ─────────────────────────────────────────────────────────────────
-var token         = sessionStorage.getItem('admin_token') || '';
 var activeSection = 'app';
 var files         = [];
 var activeFile    = null;
@@ -10,12 +9,7 @@ var loading       = false;
 var editor        = null;
 
 // ── DOM ───────────────────────────────────────────────────────────────────
-var loginPage    = document.getElementById('login-page');
-var appEl        = document.getElementById('app');
-var loginForm    = document.getElementById('login-form');
-var tokenInput   = document.getElementById('token-input');
-var loginError   = document.getElementById('login-error');
-var listView     = document.getElementById('list-view');
+var listView    = document.getElementById('list-view');
 var editView     = document.getElementById('edit-view');
 var fileBody     = document.getElementById('file-table-body');
 var searchInput  = document.getElementById('search-input');
@@ -29,74 +23,25 @@ var saveBtn      = document.getElementById('save-btn');
 var saveLabel    = document.getElementById('save-label');
 var backBtn      = document.getElementById('back-btn');
 var addBtn       = document.getElementById('add-btn');
-var logoutBtn    = document.getElementById('logout-btn');
 
 function show(el) { el.classList.remove('hidden'); }
 function hide(el) { el.classList.add('hidden'); }
 
-// ── Auth ──────────────────────────────────────────────────────────────────
-function authHeaders(extra) {
-  var h = Object.assign({}, extra || {});
-  if (token) h['Authorization'] = 'Bearer ' + token;
-  return h;
-}
-
+// ── API ───────────────────────────────────────────────────────────────────
+// The session cookie authenticates; the header marks the request as coming
+// from this page (see require_admin_for_api in views.py).
 async function apiFetch(url, opts) {
   opts = opts || {};
-  opts.headers = authHeaders(opts.headers);
+  opts.headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, opts.headers || {});
   var res = await fetch(url, opts);
-  if (res.status === 401) { doLogout(); return null; }
+  // Session expired, logged out in another tab, or admin rights revoked:
+  // the server renders the right page on reload.
+  if (res.status === 401 || res.status === 403) {
+    window.location.reload();
+    return null;
+  }
   return res;
 }
-
-// ── Boot ──────────────────────────────────────────────────────────────────
-async function init() {
-  if (!token) { showLogin(); return; }
-  var res = await apiFetch('/admin/api/verify', { method: 'POST' });
-  if (!res) return;
-  showApp();
-  await loadSection('app');
-}
-
-function showLogin() {
-  show(loginPage);
-  hide(appEl);
-  loginError.textContent = '';
-  tokenInput.value = '';
-  setTimeout(function() { tokenInput.focus(); }, 50);
-}
-
-function showApp() {
-  hide(loginPage);
-  show(appEl);
-  if (!editor) initEditor();
-}
-
-function doLogout() {
-  token = '';
-  sessionStorage.removeItem('admin_token');
-  showLogin();
-}
-
-loginForm.addEventListener('submit', async function(e) {
-  e.preventDefault();
-  var t = tokenInput.value.trim();
-  if (!t) return;
-  var res = await fetch('/admin/api/verify', {
-    method: 'POST',
-    headers: { 'Authorization': 'Bearer ' + t }
-  });
-  if (res.status === 401) {
-    loginError.textContent = 'Ungültiger Token.';
-    return;
-  }
-  token = t;
-  sessionStorage.setItem('admin_token', t);
-  showApp();
-  await loadSection('app');
-});
-
-logoutBtn.addEventListener('click', function(e) { e.preventDefault(); doLogout(); });
 
 // ── Section switching ─────────────────────────────────────────────────────
 function switchSection(section) {
@@ -294,4 +239,5 @@ function escHtml(s) {
 }
 
 // ── Start ─────────────────────────────────────────────────────────────────
-init();
+initEditor();
+loadSection('app');

@@ -17,7 +17,6 @@ services:
       - FLASK_APP=munimap.app:create_app
       - FLASK_ENV=development
       - FLASK_DEBUG=1
-      - ADMIN_TOKEN=dev-admin
     # Bring the local SQLite schema up to date, then use the Flask dev server
     command: ["sh", "-c", "alembic upgrade head && python -m flask run --host=0.0.0.0 --port=8080 --reload"]
     healthcheck:

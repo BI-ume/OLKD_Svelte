@@ -1,0 +1,16 @@
+<div class="page-footer site-footer">
+  <span>&copy; {{ site.copyright }}</span>
+  <ul class="footer-links">
+    {% if current_user.is_authenticated %}
+    <li>
+      <a href="#" data-logout>Abmelden ({{ current_user.name }})</a>
+    </li>
+    {% endif %}
+    <li>
+      <a href="{{ site.imprintUrl }}" target="_blank" rel="noopener noreferrer">Impressum</a>
+    </li>
+    <li>
+      <a href="{{ site.termsUrl }}" target="_blank" rel="noopener noreferrer">Nutzungsbedingungen</a>
+    </li>
+  </ul>
+</div>

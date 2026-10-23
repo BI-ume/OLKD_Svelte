@@ -146,7 +146,8 @@ FLASK_APP=munimap.app:create_app flask run --host=0.0.0.0 --port=8080
 - `GET /static_geojson/<filename>` - Static GeoJSON files
 - `GET /health` - Health check
 - `/api/v1/auth/...` - Login, logout, current user, password change and recovery
-- `/admin/...` - Admin interface and its API
+- `/admin/...` - Admin interface and its API (members of an admin group)
+- `GET /projects` - Project list of the logged-in user
 
 ## Development Workflow
 

@@ -1,0 +1,42 @@
+/* Login form and logout links of the server-rendered pages (/admin, /projects).
+ * The session lives in a cookie; after either action the page reloads and
+ * the server renders what the new session may see. */
+
+var loginForm = document.getElementById('login-form');
+if (loginForm) {
+  loginForm.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    var error = document.getElementById('login-error');
+    error.textContent = '';
+    var res;
+    try {
+      res = await fetch('/api/v1/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: loginForm.username.value.trim(),
+          password: loginForm.password.value
+        })
+      });
+    } catch (err) {
+      error.textContent = 'Anmeldung fehlgeschlagen. Server nicht erreichbar?';
+      return;
+    }
+    if (res.ok) {
+      window.location.reload();
+      return;
+    }
+    var data = await res.json().catch(function() { return {}; });
+    error.textContent = data.error || 'Anmeldung fehlgeschlagen.';
+    loginForm.password.value = '';
+    loginForm.password.focus();
+  });
+}
+
+document.querySelectorAll('[data-logout]').forEach(function(link) {
+  link.addEventListener('click', async function(e) {
+    e.preventDefault();
+    await fetch('/api/v1/auth/logout', { method: 'POST' });
+    window.location.reload();
+  });
+});

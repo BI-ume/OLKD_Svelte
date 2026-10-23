@@ -153,8 +153,14 @@ def create_app(config_path=None):
     """Create and configure the Flask application."""
     app = Flask(__name__)
 
-    # Enable CORS for development
-    CORS(app)
+    # CORS only for public, read-only data that outside websites may read.
+    # The app itself talks to the backend on the same origin (Vite/nginx
+    # proxy). Never add credentials here: with them, other sites could act
+    # with a user's session on /admin and /api/v1/auth.
+    CORS(app, send_wildcard=True, resources={
+        r'/proxy/*': {'origins': '*'},
+        r'/static_geojson/*': {'origins': '*'},
+    })
 
     # Register blueprints
     app.register_blueprint(export_bp)

@@ -107,8 +107,7 @@ class MBUser(db.Model, UserMixin):
 
     @property
     def is_admin(self):
-        admin_groups = current_app.config.get('ADMIN_GROUPS', [])
-        return any(name in admin_groups for name in self.groups_list)
+        return current_app.config['ADMIN_GROUP'] in self.groups_list
 
     @property
     def valid_to(self):

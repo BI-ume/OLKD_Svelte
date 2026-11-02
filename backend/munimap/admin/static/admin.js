@@ -46,16 +46,21 @@ async function apiFetch(url, opts) {
 }
 
 // ── Section switching ─────────────────────────────────────────────────────
-// 'app' and 'layers' are the YAML editors below; 'users' and 'groups' are
-// rendered by accounts.js into #accounts-view.
+// 'app' and 'layers' are the YAML editors below; the access sections are
+// rendered into #accounts-view by accounts.js (users, groups) and
+// protection.js (protected layers, projects).
 var accountsView = document.getElementById('accounts-view');
 
+function accessModule(section) {
+  return [Accounts, Protection].find(function(m) { return m.sections.indexOf(section) > -1; });
+}
+
 function isAccountsSection(section) {
-  return Accounts.sections.indexOf(section) > -1;
+  return !!accessModule(section);
 }
 
 function switchSection(section) {
-  // Already on this YAML list: nothing to do. Account sections always reload,
+  // Already on this YAML list: nothing to do. Access sections always reload,
   // so clicking them again leads back from a form to the list.
   var onSameYamlList = section === activeSection && !isAccountsSection(section) &&
                        !listView.classList.contains('hidden');
@@ -80,7 +85,7 @@ async function loadSection(section) {
     hide(listView);
     hide(editView);
     show(accountsView);
-    await Accounts.open(section);
+    await accessModule(section).open(section);
     return;
   }
 
@@ -92,7 +97,7 @@ async function loadSection(section) {
 }
 
 function onSearch() {
-  if (isAccountsSection(activeSection)) Accounts.search(searchInput.value);
+  if (isAccountsSection(activeSection)) accessModule(activeSection).search(searchInput.value);
   else renderTable();
 }
 
@@ -268,5 +273,5 @@ function escHtml(s) {
 }
 
 // ── Start ─────────────────────────────────────────────────────────────────
-// loadSection('app') runs from admin_index.html once accounts.js is loaded
+// loadSection('app') runs from admin_index.html once all admin scripts are loaded
 initEditor();

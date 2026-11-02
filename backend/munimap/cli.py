@@ -23,8 +23,8 @@ def _prompt_password():
 
 
 def _admin_group():
-    """The first group of ADMIN_GROUPS, created if it does not exist yet."""
-    name = current_app.config['ADMIN_GROUPS'][0]
+    """The ADMIN_GROUP, created if it does not exist yet."""
+    name = current_app.config['ADMIN_GROUP']
     group = MBGroup.by_name(name)
     if group is None:
         group = MBGroup()

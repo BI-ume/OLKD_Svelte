@@ -147,8 +147,8 @@ FLASK_APP=munimap.app:create_app flask run --host=0.0.0.0 --port=8080
 - `GET /static_geojson/<filename>` - Static GeoJSON files
 - `GET /health` - Health check
 - `/api/v1/auth/...` - Login, logout, current user, password change and recovery
-- `/admin/...` - Admin interface and its API (members of an admin group): app/layer
-  configs, users, groups
+- `/admin/...` - Admin interface and its API (members of the admin group): app/layer
+  configs, users, groups, protected layers and projects
 - Writes to `/admin/api` and `/api/v1/auth` need the session's CSRF token in the
   `X-CSRF-Token` header (from `GET /api/v1/auth/me`, or `<meta name="csrf-token">` on
   the server-rendered pages)
@@ -219,7 +219,7 @@ can work on the same user data.
 
 ### First start and lockouts
 
-The admin interface needs a logged-in member of an admin group. When no such user
+The admin interface needs a logged-in member of the admin group (`ADMIN_GROUP`). When no such user
 exists, the backend says so in its log at startup. Two commands help from the shell
 of the backend (they act on the database `DATABASE_URL` points to):
 
@@ -249,7 +249,7 @@ out of the repository.
 | `SECRET_KEY` | Signs the login cookies; a stable random value, the same for all workers |
 | `SESSION_COOKIE_SECURE` | `true` when served over HTTPS |
 | `PUBLIC_URL` | Base URL for links in password recovery mails |
-| `ADMIN_GROUPS` | Comma-separated group names whose members may administrate (default `admin`) |
+| `ADMIN_GROUP` | Group whose members administrate and see all protected layers and projects (default `mm_admin`) |
 | `MAX_INVALID_LOGIN_ATTEMPTS` | Failed logins before an account is locked (default `3`) |
 | `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_USE_TLS`, `MAIL_USE_SSL`, `MAIL_DEFAULT_SENDER` | Outgoing mail; without `MAIL_SERVER`, mails are only logged |
 

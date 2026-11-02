@@ -12,6 +12,7 @@ from munimap.export import export_bp
 from munimap.munimap_transport.views import transport_api
 from munimap.admin.views import admin_bp
 import munimap.admin.accounts  # noqa: F401 — registers the user/group routes on admin_bp
+import munimap.admin.protection  # noqa: F401 — registers the layer/project protection routes on admin_bp
 from munimap.auth.views import auth_bp
 from munimap.projects.views import projects_bp
 from munimap.cli import register_cli
@@ -50,9 +51,8 @@ def _configure_auth(app):
     app.config['REMEMBER_COOKIE_SECURE'] = secure
     app.config['REMEMBER_COOKIE_NAME'] = 'remember_olkd_token'
 
-    app.config['ADMIN_GROUPS'] = [
-        g.strip() for g in os.environ.get('ADMIN_GROUPS', 'admin').split(',') if g.strip()
-    ]
+    # Members of this group administrate; production uses mm_admin
+    app.config['ADMIN_GROUP'] = os.environ.get('ADMIN_GROUP', 'mm_admin').strip()
     app.config['MAX_INVALID_LOGIN_ATTEMPTS'] = int(os.environ.get('MAX_INVALID_LOGIN_ATTEMPTS', 3))
     # Base URL for links in mails; falls back to the request's host
     app.config['PUBLIC_URL'] = os.environ.get('PUBLIC_URL', '')
@@ -76,11 +76,11 @@ def _warn_if_no_admin(app):
     Goes to the server log only; on a database taken over from the AngularJS
     app admins already exist.
     """
-    admin_groups = app.config['ADMIN_GROUPS']
+    admin_group = app.config['ADMIN_GROUP']
     try:
         with app.app_context():
             has_admin = db.session.query(MBUser).join(MBUser.groups).filter(
-                MBGroup.mb_group_name.in_(admin_groups)
+                MBGroup.mb_group_name == admin_group
             ).first() is not None
     except SQLAlchemyError as e:
         log.warning(
@@ -90,7 +90,7 @@ def _warn_if_no_admin(app):
         return
     if not has_admin:
         log.warning(
-            f'No user in the admin groups ({", ".join(admin_groups)}) — '
+            f'No user in the admin group ({admin_group}) — '
             'create one with: flask create-admin <name>'
         )
 

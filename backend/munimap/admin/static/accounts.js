@@ -1,11 +1,13 @@
 /* OLKD Admin – users and groups (munimap/admin/accounts.py).
  *
  * Renders into #accounts-view; admin.js switches to it for the sections
- * 'users' and 'groups' and forwards the topbar search. Uses apiFetch() from
- * admin.js (session + CSRF token).
+ * 'users' and 'groups' and forwards the topbar search. Building blocks come
+ * from ui.js; layers/projects and the access overview from protection.js.
  */
 var Accounts = (function() {
-  var view = document.getElementById('accounts-view');
+  var U = AdminUI;
+  var esc = U.esc;
+  var icon = U.icon;
   var currentUserId = Number(document.getElementById('app').dataset.userId);
 
   var state = {
@@ -15,43 +17,6 @@ var Accounts = (function() {
     query: '',
     dirty: false
   };
-
-  // ── Helpers ───────────────────────────────────────────────────────────────
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
-  function icon(name) {
-    return '<svg class="icon"><use href="#i-' + name + '"/></svg>';
-  }
-
-  async function api(method, url, body) {
-    var opts = { method: method, headers: {} };
-    if (body !== undefined) {
-      opts.headers['Content-Type'] = 'application/json';
-      opts.body = JSON.stringify(body);
-    }
-    var res = await apiFetch(url, opts);
-    if (!res) return null;
-    var data = await res.json().catch(function() { return {}; });
-    return { ok: res.ok, data: data };
-  }
-
-  function flash(message, kind) {
-    var box = view.querySelector('.accounts-flash');
-    if (!box) return;
-    box.className = 'accounts-flash alert ' + (kind === 'error' ? 'alert-warning' : 'alert-success');
-    box.textContent = message;
-    if (kind !== 'error') {
-      setTimeout(function() { box.classList.add('hidden'); }, 4000);
-    }
-  }
-
-  function matches(query, values) {
-    if (!query) return true;
-    return values.some(function(v) { return String(v || '').toLowerCase().indexOf(query) > -1; });
-  }
 
   function fullName(u) {
     return [u.firstname, u.lastname].filter(Boolean).join(' ');
@@ -71,92 +36,39 @@ var Accounts = (function() {
     return true;
   }
 
-  // ── Dual list: „Zugewiesen" / „Verfügbar" ────────────────────────────────
-  // items: [{key, label, sub}], assigned: array of keys.
-  // onAdd/onRemove(key) return a promise of {ok, message}; the message shows
-  // right below the lists, where the click happened (the page flash may be
-  // scrolled out of view above a long form).
-  function dualList(container, opts) {
-    var assigned = new Set(opts.assigned);
-    var filters = { assigned: '', available: '' };
-    var note = { text: '', ok: true };
-
-    function column(which, title, keys, arrow) {
-      var items = opts.items.filter(function(it) {
-        return keys.has(it.key) && matches(filters[which], [it.label, it.sub]);
-      });
-      var rows = items.map(function(it) {
-        return '<li><span class="dual-label">' + esc(it.label) +
-          (it.sub ? ' <span class="text-muted">' + esc(it.sub) + '</span>' : '') + '</span>' +
-          '<button type="button" class="btn btn-default btn-xs" data-key="' + esc(it.key) + '" title="' +
-          (which === 'assigned' ? 'Zuweisung aufheben' : 'Zuweisen') + '">' + icon(arrow) + '</button></li>';
-      }).join('');
-      return '<div class="dual-column" data-which="' + which + '">' +
-        '<h4>' + esc(title) + ' <span class="text-muted">(' + keys.size + ')</span></h4>' +
-        '<input class="form-control input-sm" placeholder="Filtern" value="' + esc(filters[which]) + '">' +
-        '<ul>' + (rows || '<li class="text-muted dual-empty">–</li>') + '</ul></div>';
-    }
-
-    function render() {
-      var available = new Set(opts.items.map(function(it) { return it.key; })
-        .filter(function(k) { return !assigned.has(k); }));
-      container.innerHTML = '<div class="dual-list">' +
-        column('assigned', opts.assignedTitle || 'Zugewiesen', assigned, 'chevron-right') +
-        column('available', opts.availableTitle || 'Verfügbar', available, 'chevron-left') +
-        '</div>' +
-        (note.text ? '<div class="dual-message alert ' + (note.ok ? 'alert-success' : 'alert-warning') + '">' +
-          esc(note.text) + '</div>' : '');
-
-      container.querySelectorAll('.dual-column').forEach(function(col) {
-        var which = col.dataset.which;
-        var input = col.querySelector('input');
-        input.addEventListener('input', function() {
-          filters[which] = input.value.toLowerCase();
-          render();
-          var again = container.querySelector('.dual-column[data-which="' + which + '"] input');
-          again.focus();
-          again.setSelectionRange(again.value.length, again.value.length);
-        });
-        col.querySelectorAll('button[data-key]').forEach(function(btn) {
-          btn.addEventListener('click', async function() {
-            var key = isNaN(Number(btn.dataset.key)) ? btn.dataset.key : Number(btn.dataset.key);
-            btn.disabled = true;
-            var result = which === 'assigned' ? await opts.onRemove(key) : await opts.onAdd(key);
-            if (!result) return;
-            if (result.ok) {
-              if (which === 'assigned') assigned.delete(key); else assigned.add(key);
-            }
-            note = { text: result.message, ok: result.ok };
-            render();
-          });
-        });
-      });
-    }
-
-    render();
+  function showFieldErrors(form, r) {
+    form.querySelectorAll('.form-group').forEach(function(g) { g.classList.remove('has-error'); });
+    form.querySelectorAll('.field-error').forEach(function(el) { el.textContent = ''; });
+    Object.keys(r.data.errors || {}).forEach(function(key) {
+      var fg = form.querySelector('[data-field="' + key + '"]');
+      if (fg) {
+        fg.classList.add('has-error');
+        fg.querySelector('.field-error').textContent = r.data.errors[key];
+      }
+    });
   }
 
   async function setMembership(groupId, userId, member) {
-    var r = await api(member ? 'PUT' : 'DELETE', '/admin/api/groups/' + groupId + '/users/' + userId);
+    var r = await U.api(member ? 'PUT' : 'DELETE', '/admin/api/groups/' + groupId + '/users/' + userId);
     if (!r) return null;
     return { ok: r.ok, message: r.data.message || r.data.error };
   }
 
-  // ── Users: list ───────────────────────────────────────────────────────────
   async function loadUsers() {
-    var r = await api('GET', '/admin/api/users');
+    var r = await U.api('GET', '/admin/api/users');
     if (r && r.ok) state.users = r.data.users;
   }
 
   async function loadGroups() {
-    var r = await api('GET', '/admin/api/groups');
+    var r = await U.api('GET', '/admin/api/groups');
     if (r && r.ok) state.groups = r.data.groups;
   }
 
+  // ── Users: list ───────────────────────────────────────────────────────────
   function renderUserList() {
     var q = state.query;
     var rows = state.users.filter(function(u) {
-      return matches(q, [u.name, u.firstname, u.lastname, u.email, u.department]);
+      return U.matches(q, [u.name, u.firstname, u.lastname, u.email, u.department]);
     }).map(function(u) {
       var self = u.id === currentUserId;
       var groups = u.groups.map(function(g) {
@@ -171,6 +83,8 @@ var Accounts = (function() {
         '<td>' + statusBadges(u) + '</td>' +
         '<td class="actions">' +
           (u.locked ? '<button class="btn btn-default btn-xs" data-action="unlock">' + icon('unlock') + ' Entsperren</button>' : '') +
+          '<button class="btn btn-default btn-xs" data-action="access" title="Geschützte Layer und Projekte dieses Benutzers">' +
+            icon('key') + ' Zugriff</button>' +
           '<button class="btn btn-default btn-xs" data-action="edit">' + icon('pencil') + ' Bearbeiten</button>' +
           '<button class="btn btn-default btn-xs" data-action="duplicate">' + icon('copy') + ' Duplizieren</button>' +
           '<button class="btn btn-danger btn-xs" data-action="delete"' + (self ? ' disabled title="Eigenes Konto"' : '') + '>' +
@@ -178,7 +92,7 @@ var Accounts = (function() {
         '</td></tr>';
     }).join('');
 
-    view.innerHTML =
+    U.view.innerHTML =
       '<div class="accounts-flash hidden"></div>' +
       '<table class="table"><thead><tr>' +
         '<th>Benutzername</th><th>Name</th><th>E-Mail</th><th>Abteilung</th><th>Gruppen</th><th>Status</th>' +
@@ -188,8 +102,8 @@ var Accounts = (function() {
       (rows || '<tr><td colspan="7" class="text-muted">Keine Benutzer gefunden.</td></tr>') +
       '</tbody></table>';
 
-    view.querySelector('#add-user-btn').addEventListener('click', function() { openUserForm(null); });
-    view.querySelectorAll('tr[data-id]').forEach(function(tr) {
+    U.view.querySelector('#add-user-btn').addEventListener('click', function() { openUserForm(null); });
+    U.view.querySelectorAll('tr[data-id]').forEach(function(tr) {
       var user = state.users.find(function(u) { return u.id === Number(tr.dataset.id); });
       tr.querySelectorAll('[data-action]').forEach(function(el) {
         el.addEventListener('click', function(e) {
@@ -197,6 +111,7 @@ var Accounts = (function() {
           var action = el.dataset.action;
           if (action === 'edit') openUserForm(user.id);
           if (action === 'duplicate') openUserForm(null, user.id);
+          if (action === 'access') Protection.showAccess(user.id);
           if (action === 'unlock') unlockUser(user);
           if (action === 'delete') deleteUser(user);
         });
@@ -205,20 +120,20 @@ var Accounts = (function() {
   }
 
   async function unlockUser(user) {
-    var r = await api('POST', '/admin/api/users/' + user.id + '/unlock');
+    var r = await U.api('POST', '/admin/api/users/' + user.id + '/unlock');
     if (!r) return;
     await loadUsers();
     renderUserList();
-    flash(r.data.message || r.data.error, r.ok ? 'success' : 'error');
+    U.flash(r.data.message || r.data.error, r.ok ? 'success' : 'error');
   }
 
   async function deleteUser(user) {
     if (!confirm('Benutzer „' + user.name + '“ wirklich löschen? Seine gespeicherten Einstellungen werden ebenfalls gelöscht.')) return;
-    var r = await api('DELETE', '/admin/api/users/' + user.id);
+    var r = await U.api('DELETE', '/admin/api/users/' + user.id);
     if (!r) return;
     await loadUsers();
     renderUserList();
-    flash(r.data.message || r.data.error, r.ok ? 'success' : 'error');
+    U.flash(r.data.message || r.data.error, r.ok ? 'success' : 'error');
   }
 
   // ── Users: form ───────────────────────────────────────────────────────────
@@ -237,10 +152,11 @@ var Accounts = (function() {
                       ['description', 'Beschreibung', false, 'text']]]
   ];
 
-  function fieldHtml(key, label, required, type, value) {
+  function fieldHtml(key, label, required, type, value, readonly) {
     return '<div class="form-group" data-field="' + key + '">' +
       '<label for="f-' + key + '">' + esc(label) + (required ? ' *' : '') + '</label>' +
-      '<input class="form-control" id="f-' + key + '" name="' + key + '" type="' + type + '" value="' + esc(value) + '">' +
+      '<input class="form-control" id="f-' + key + '" name="' + key + '" type="' + type + '" value="' + esc(value) + '"' +
+        (readonly ? ' readonly' : '') + '>' +
       '<div class="field-error"></div></div>';
   }
 
@@ -249,8 +165,8 @@ var Accounts = (function() {
     var user = null;
     var source = null;
     if (userId != null || duplicateOf != null) {
-      var r = await api('GET', '/admin/api/users/' + (userId != null ? userId : duplicateOf));
-      if (!r || !r.ok) { flash((r && r.data.error) || 'Fehler beim Laden', 'error'); return; }
+      var r = await U.api('GET', '/admin/api/users/' + (userId != null ? userId : duplicateOf));
+      if (!r || !r.ok) { U.flash((r && r.data.error) || 'Fehler beim Laden', 'error'); return; }
       if (userId != null) user = r.data.user; else source = r.data.user;
     }
     var values = user || source || { active: true };
@@ -261,8 +177,8 @@ var Accounts = (function() {
     var isNew = !user;
     var self = user && user.id === currentUserId;
     state.section = 'user-form';
-    hideSearch(true);
-    setTitle(isNew ? (source ? 'Benutzer duplizieren' : 'Neuer Benutzer') : 'Benutzer „' + user.name + '“');
+    U.hideSearch(true);
+    U.setTitle(isNew ? (source ? 'Benutzer duplizieren' : 'Neuer Benutzer') : 'Benutzer „' + user.name + '“');
 
     var accountExtras =
       '<div class="form-group" data-field="password">' +
@@ -294,7 +210,11 @@ var Accounts = (function() {
 
     var groupsSection;
     if (user) {
-      groupsSection = '<fieldset><legend>Gruppen</legend><div id="user-groups"></div></fieldset>';
+      groupsSection = '<fieldset><legend>Gruppen</legend>' +
+        '<p><button type="button" class="btn btn-default btn-xs" id="access-btn">' + icon('key') +
+          ' Zugriff anzeigen</button> <span class="text-muted small">Geschützte Layer und Projekte, die ' +
+          'dieser Benutzer über seine Gruppen sieht</span></p>' +
+        '<div id="user-groups"></div></fieldset>';
     } else if (source && source.groups.length) {
       groupsSection = '<fieldset><legend>Gruppen</legend><p>Die Gruppen von „' + esc(source.name) +
         '“ werden übernommen: ' + source.groups.map(function(g) { return '<span class="chip">' + esc(g.name) + '</span>'; }).join(' ') +
@@ -303,7 +223,7 @@ var Accounts = (function() {
       groupsSection = '<fieldset><legend>Gruppen</legend><p class="text-muted">Gruppen können nach dem Speichern zugewiesen werden.</p></fieldset>';
     }
 
-    view.innerHTML =
+    U.view.innerHTML =
       '<div class="accounts-flash hidden"></div>' +
       '<form class="account-form" novalidate>' + fieldsets +
         '<div class="button-bar">' +
@@ -312,14 +232,19 @@ var Accounts = (function() {
         '</div>' +
       '</form>' + groupsSection;
 
-    var form = view.querySelector('form');
+    var form = U.view.querySelector('form');
     form.addEventListener('input', function() { state.dirty = true; });
-    form.querySelector('[data-action="back"]').addEventListener('click', backToUsers);
-    var unlockBtn = view.querySelector('#unlock-btn');
-    if (unlockBtn) unlockBtn.addEventListener('click', async function() {
-      var r = await api('POST', '/admin/api/users/' + user.id + '/unlock');
-      if (r && r.ok) { state.dirty = false; openUserForm(user.id).then(function() { flash(r.data.message, 'success'); }); }
+    form.querySelector('[data-action="back"]').addEventListener('click', async function() {
+      if (!confirmLeave()) return;
+      await open('users');
     });
+    var unlockBtn = U.view.querySelector('#unlock-btn');
+    if (unlockBtn) unlockBtn.addEventListener('click', async function() {
+      var r = await U.api('POST', '/admin/api/users/' + user.id + '/unlock');
+      if (r && r.ok) { state.dirty = false; openUserForm(user.id).then(function() { U.flash(r.data.message, 'success'); }); }
+    });
+    var accessBtn = U.view.querySelector('#access-btn');
+    if (accessBtn) accessBtn.addEventListener('click', function() { Protection.showAccess(user.id); });
 
     form.addEventListener('submit', async function(e) {
       e.preventDefault();
@@ -331,31 +256,21 @@ var Accounts = (function() {
       if (source) body.groups = source.groups.map(function(g) { return g.id; });
 
       var r = isNew
-        ? await api('POST', '/admin/api/users', body)
-        : await api('PUT', '/admin/api/users/' + user.id, body);
+        ? await U.api('POST', '/admin/api/users', body)
+        : await U.api('PUT', '/admin/api/users/' + user.id, body);
       if (!r) return;
-      form.querySelectorAll('.form-group').forEach(function(g) { g.classList.remove('has-error'); });
-      form.querySelectorAll('.field-error').forEach(function(el) { el.textContent = ''; });
-      if (!r.ok) {
-        Object.keys(r.data.errors || {}).forEach(function(key) {
-          var group = form.querySelector('[data-field="' + key + '"]');
-          if (group) {
-            group.classList.add('has-error');
-            group.querySelector('.field-error').textContent = r.data.errors[key];
-          }
-        });
-        flash(r.data.error, 'error');
-        return;
-      }
+      showFieldErrors(form, r);
+      if (!r.ok) { U.flash(r.data.error, 'error'); return; }
       state.dirty = false;
       // Reopen as the saved user, so new users get their groups section
       await openUserForm(r.data.user.id);
-      flash(r.data.message, 'success');
+      U.flash(r.data.message, 'success');
     });
 
     if (user) {
       await loadGroups();
-      dualList(view.querySelector('#user-groups'), {
+      U.dualList(U.view.querySelector('#user-groups'), {
+        numericKeys: true,
         items: state.groups.map(function(g) { return { key: g.id, label: g.name, sub: g.title }; }),
         assigned: user.groups.map(function(g) { return g.id; }),
         onAdd: function(groupId) { return setMembership(groupId, user.id, true); },
@@ -364,40 +279,39 @@ var Accounts = (function() {
     }
   }
 
-  async function backToUsers() {
-    if (!confirmLeave()) return;
-    await open('users');
-  }
-
   // ── Groups: list ──────────────────────────────────────────────────────────
   function renderGroupList() {
     var q = state.query;
     var rows = state.groups.filter(function(g) {
-      return matches(q, [g.name, g.title, g.description]);
+      return U.matches(q, [g.name, g.title, g.description]);
     }).map(function(g) {
       return '<tr data-id="' + g.id + '">' +
-        '<td><a href="#" data-action="edit">' + esc(g.name) + '</a></td>' +
+        '<td><a href="#" data-action="edit">' + esc(g.name) + '</a>' +
+          (g.isAdminGroup ? ' <span class="badge badge-protected">Admin-Gruppe</span>' : '') + '</td>' +
         '<td>' + esc(g.title) + '</td>' +
         '<td>' + esc(g.description) + '</td>' +
         '<td>' + g.users.length + '</td>' +
+        '<td>' + g.layers.length + ' / ' + g.projects.length + '</td>' +
         '<td class="actions">' +
           '<button class="btn btn-default btn-xs" data-action="edit">' + icon('pencil') + ' Bearbeiten</button>' +
-          '<button class="btn btn-danger btn-xs" data-action="delete">' + icon('trash') + ' Löschen</button>' +
+          '<button class="btn btn-danger btn-xs" data-action="delete"' +
+            (g.isAdminGroup ? ' disabled title="Die Admin-Gruppe kann nicht gelöscht werden"' : '') + '>' +
+            icon('trash') + ' Löschen</button>' +
         '</td></tr>';
     }).join('');
 
-    view.innerHTML =
+    U.view.innerHTML =
       '<div class="accounts-flash hidden"></div>' +
       '<table class="table"><thead><tr>' +
-        '<th>Name</th><th>Titel</th><th>Beschreibung</th><th>Mitglieder</th>' +
+        '<th>Name</th><th>Titel</th><th>Beschreibung</th><th>Mitglieder</th><th>Layer / Projekte</th>' +
         '<th class="actions"><button class="btn btn-default btn-xs" id="add-group-btn">' + icon('plus') +
           ' Gruppe hinzufügen</button></th>' +
       '</tr></thead><tbody>' +
-      (rows || '<tr><td colspan="5" class="text-muted">Keine Gruppen gefunden.</td></tr>') +
+      (rows || '<tr><td colspan="6" class="text-muted">Keine Gruppen gefunden.</td></tr>') +
       '</tbody></table>';
 
-    view.querySelector('#add-group-btn').addEventListener('click', function() { openGroupForm(null); });
-    view.querySelectorAll('tr[data-id]').forEach(function(tr) {
+    U.view.querySelector('#add-group-btn').addEventListener('click', function() { openGroupForm(null); });
+    U.view.querySelectorAll('tr[data-id]').forEach(function(tr) {
       var group = state.groups.find(function(g) { return g.id === Number(tr.dataset.id); });
       tr.querySelectorAll('[data-action]').forEach(function(el) {
         el.addEventListener('click', function(e) {
@@ -412,42 +326,55 @@ var Accounts = (function() {
   async function deleteGroup(group) {
     var members = group.users.length ? ' Sie hat ' + group.users.length + ' Mitglied(er).' : '';
     if (!confirm('Gruppe „' + group.name + '“ wirklich löschen?' + members)) return;
-    var r = await api('DELETE', '/admin/api/groups/' + group.id);
+    var r = await U.api('DELETE', '/admin/api/groups/' + group.id);
     if (!r) return;
     await loadGroups();
     renderGroupList();
-    flash(r.data.message || r.data.error, r.ok ? 'success' : 'error');
+    U.flash(r.data.message || r.data.error, r.ok ? 'success' : 'error');
   }
 
-  // ── Groups: form ──────────────────────────────────────────────────────────
+  // ── Groups: form with tabs Benutzer | Layer | Projekte ────────────────────
+  var GROUP_TABS = [['users', 'Benutzer'], ['layers', 'Layer'], ['projects', 'Projekte']];
+
   async function openGroupForm(groupId) {
     var group = null;
     if (groupId != null) {
-      var r = await api('GET', '/admin/api/groups/' + groupId);
-      if (!r || !r.ok) { flash((r && r.data.error) || 'Fehler beim Laden', 'error'); return; }
+      var r = await U.api('GET', '/admin/api/groups/' + groupId);
+      if (!r || !r.ok) { U.flash((r && r.data.error) || 'Fehler beim Laden', 'error'); return; }
       group = r.data.group;
     }
     var values = group || {};
+    var isAdminGroup = group && group.isAdminGroup;
     state.section = 'group-form';
-    hideSearch(true);
-    setTitle(group ? 'Gruppe „' + group.name + '“' : 'Neue Gruppe');
+    U.hideSearch(true);
+    U.setTitle(group ? 'Gruppe „' + group.name + '“' : 'Neue Gruppe');
 
-    view.innerHTML =
+    var tabs = group
+      ? '<div class="tabs">' + GROUP_TABS.map(function(t, i) {
+          return '<button type="button" class="tab' + (i === 0 ? ' active' : '') + '" data-tab="' + t[0] + '">' +
+            t[1] + ' <span class="text-muted">(' + group[t[0]].length + ')</span></button>';
+        }).join('') + '</div><div id="group-tab"></div>' +
+        (isAdminGroup ? '<p class="text-muted small">Mitglieder der Admin-Gruppe sehen ohnehin alle geschützten ' +
+          'Layer und Projekte.</p>' : '')
+      : '<p class="text-muted">Benutzer, Layer und Projekte können nach dem Speichern zugewiesen werden.</p>';
+
+    U.view.innerHTML =
       '<div class="accounts-flash hidden"></div>' +
       '<form class="account-form" novalidate><fieldset><legend>Gruppe</legend><div class="form-grid">' +
-        fieldHtml('name', 'Name', true, 'text', values.name) +
+        fieldHtml('name', 'Name', true, 'text', values.name, isAdminGroup) +
         fieldHtml('title', 'Titel', true, 'text', values.title) +
         fieldHtml('description', 'Beschreibung', false, 'text', values.description) +
-      '</div></fieldset>' +
+      '</div>' +
+      (isAdminGroup ? '<p class="text-muted small">Der Name der Admin-Gruppe ist in der Konfiguration ' +
+        '(ADMIN_GROUP) festgelegt und kann hier nicht geändert werden.</p>' : '') +
+      '</fieldset>' +
       '<div class="button-bar">' +
         '<button type="button" class="btn btn-default btn-sm" data-action="back">' + icon('chevron-left') + ' Zurück</button>' +
         '<button type="submit" class="btn btn-success btn-sm">' + icon('save') + ' Speichern</button>' +
       '</div></form>' +
-      (group
-        ? '<fieldset><legend>Benutzer</legend><div id="group-users"></div></fieldset>'
-        : '<fieldset><legend>Benutzer</legend><p class="text-muted">Benutzer können nach dem Speichern zugewiesen werden.</p></fieldset>');
+      '<fieldset><legend>Zuweisungen</legend>' + tabs + '</fieldset>';
 
-    var form = view.querySelector('form');
+    var form = U.view.querySelector('form');
     form.addEventListener('input', function() { state.dirty = true; });
     form.querySelector('[data-action="back"]').addEventListener('click', async function() {
       if (!confirmLeave()) return;
@@ -461,53 +388,57 @@ var Accounts = (function() {
         description: form.elements.description.value
       };
       var r = group
-        ? await api('PUT', '/admin/api/groups/' + group.id, body)
-        : await api('POST', '/admin/api/groups', body);
+        ? await U.api('PUT', '/admin/api/groups/' + group.id, body)
+        : await U.api('POST', '/admin/api/groups', body);
       if (!r) return;
-      form.querySelectorAll('.form-group').forEach(function(g) { g.classList.remove('has-error'); });
-      form.querySelectorAll('.field-error').forEach(function(el) { el.textContent = ''; });
-      if (!r.ok) {
-        Object.keys(r.data.errors || {}).forEach(function(key) {
-          var fg = form.querySelector('[data-field="' + key + '"]');
-          if (fg) { fg.classList.add('has-error'); fg.querySelector('.field-error').textContent = r.data.errors[key]; }
-        });
-        flash(r.data.error, 'error');
-        return;
-      }
+      showFieldErrors(form, r);
+      if (!r.ok) { U.flash(r.data.error, 'error'); return; }
       state.dirty = false;
       await openGroupForm(r.data.group.id);
-      flash(r.data.message, 'success');
+      U.flash(r.data.message, 'success');
     });
 
     if (group) {
-      await loadUsers();
-      dualList(view.querySelector('#group-users'), {
-        items: state.users.map(function(u) { return { key: u.id, label: u.name, sub: fullName(u) }; }),
-        assigned: group.users.map(function(u) { return u.id; }),
-        onAdd: function(userId) { return setMembership(group.id, userId, true); },
-        onRemove: function(userId) { return setMembership(group.id, userId, false); }
+      U.view.querySelectorAll('.tab').forEach(function(tab) {
+        tab.addEventListener('click', function() {
+          U.view.querySelectorAll('.tab').forEach(function(t) { t.classList.toggle('active', t === tab); });
+          showGroupTab(group, tab.dataset.tab);
+        });
       });
+      await showGroupTab(group, 'users');
     }
+  }
+
+  async function showGroupTab(group, tab) {
+    // Each tab renders into a fresh element: if the user switches tabs while
+    // this one is still loading, the late result lands in the detached element
+    // instead of overwriting the newer tab.
+    var target = document.createElement('div');
+    U.view.querySelector('#group-tab').replaceChildren(target);
+    if (tab !== 'users') {
+      await Protection.groupResources(target, group, tab);
+      return;
+    }
+    await loadUsers();
+    U.dualList(target, {
+      numericKeys: true,
+      items: state.users.map(function(u) { return { key: u.id, label: u.name, sub: fullName(u) }; }),
+      assigned: group.users.map(function(u) { return u.id; }),
+      onAdd: function(userId) { return setMembership(group.id, userId, true); },
+      onRemove: function(userId) { return setMembership(group.id, userId, false); }
+    });
   }
 
   // ── Section entry points (called by admin.js) ─────────────────────────────
   var TITLES = { users: 'Benutzer', groups: 'Gruppen' };
-
-  function setTitle(text) {
-    document.getElementById('section-title').textContent = text;
-  }
-
-  function hideSearch(hidden) {
-    document.getElementById('search-form').classList.toggle('hidden', hidden);
-  }
 
   async function open(section) {
     state.section = section;
     state.query = '';
     state.dirty = false;
     document.getElementById('search-input').value = '';
-    hideSearch(false);
-    setTitle(TITLES[section]);
+    U.hideSearch(false);
+    U.setTitle(TITLES[section]);
     if (section === 'users') {
       await loadUsers();
       renderUserList();
@@ -527,6 +458,7 @@ var Accounts = (function() {
     sections: Object.keys(TITLES),
     open: open,
     search: search,
+    openGroup: openGroupForm,
     isDirty: function() { return state.dirty; },
     discard: function() { state.dirty = false; }
   };

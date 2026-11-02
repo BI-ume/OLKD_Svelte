@@ -4,14 +4,16 @@ Registers its routes on admin_bp, so the blueprint's guard (admin session +
 CSRF token, see views.py) covers them.
 
 An admin cannot lock themselves out: no deleting or deactivating their own
-account, and no change that would take away their last admin group. The CLI
-(munimap/cli.py) remains the way back in.
+account, and no leaving the admin group. The admin group itself (ADMIN_GROUP)
+cannot be renamed or deleted by anyone — that would lock out every admin.
+The CLI (munimap/cli.py) remains the way back in.
 """
 import datetime
 
 from flask import current_app, jsonify, request
 from flask_login import current_user
 from sqlalchemy import func
+from sqlalchemy.orm import selectinload
 
 from munimap.admin.views import admin_bp
 from munimap.extensions import db
@@ -104,13 +106,14 @@ def _is_expired(user):
     return user.mb_user_valid_to is not None and datetime.date.today() > user.mb_user_valid_to
 
 
-def _would_stay_admin(group_names):
-    admin_groups = current_app.config['ADMIN_GROUPS']
-    return any(name in admin_groups for name in group_names)
+def _is_admin_group(group):
+    return group.name == current_app.config['ADMIN_GROUP']
 
 
 LOCKOUT_MESSAGE = ('Damit hätten Sie selbst keinen Zugang zur Admin-Oberfläche mehr. '
                    'Lassen Sie die Änderung von einem anderen Admin vornehmen.')
+ADMIN_GROUP_MESSAGE = ('Die Admin-Gruppe kann weder umbenannt noch gelöscht werden: ihr Name ist '
+                       'in der Konfiguration (ADMIN_GROUP) festgelegt.')
 
 
 # ── Serialisation ─────────────────────────────────────────────────────────────
@@ -156,7 +159,10 @@ def _group_detail(group):
         'name': group.name,
         'title': group.title,
         'description': group.description or '',
+        'isAdminGroup': _is_admin_group(group),
         'users': [{'id': u.id, 'name': u.name} for u in sorted(group.users, key=lambda u: u.name.lower())],
+        'layers': sorted(l.name for l in group.layers),
+        'projects': sorted(p.name for p in group.projects),
     }
 
 
@@ -197,7 +203,9 @@ def _apply_user_data(user, data):
 
 @admin_bp.get('/api/users')
 def list_users():
-    users = MBUser.query.order_by(func.lower(MBUser.mb_user_name)).all()
+    # Groups in one extra query instead of one per user (~1100 users in production)
+    users = (MBUser.query.options(selectinload(MBUser.groups))
+             .order_by(func.lower(MBUser.mb_user_name)).all())
     return jsonify({'users': [_user_summary(u) for u in users]})
 
 
@@ -304,7 +312,9 @@ def _apply_group_data(group, data):
 
 @admin_bp.get('/api/groups')
 def list_groups():
-    groups = MBGroup.query.order_by(func.lower(MBGroup.mb_group_name)).all()
+    groups = (MBGroup.query
+              .options(selectinload(MBGroup.users), selectinload(MBGroup.layers), selectinload(MBGroup.projects))
+              .order_by(func.lower(MBGroup.mb_group_name)).all())
     return jsonify({'groups': [_group_detail(g) for g in groups]})
 
 
@@ -335,10 +345,8 @@ def update_group(group_id):
         return _not_found('Gruppe')
     data = request.get_json()
 
-    if current_user in group.users:
-        others = [g.name for g in current_user.groups if g.id != group.id]
-        if not _would_stay_admin(others + [(data.get('name') or '').strip()]):
-            return _refused(LOCKOUT_MESSAGE)
+    if _is_admin_group(group) and (data.get('name') or '').strip() != group.name:
+        return _refused(ADMIN_GROUP_MESSAGE)
 
     try:
         _apply_group_data(group, data)
@@ -354,9 +362,8 @@ def delete_group(group_id):
     group = MBGroup.by_id(group_id)
     if group is None:
         return _not_found('Gruppe')
-    if current_user in group.users:
-        if not _would_stay_admin([g.name for g in current_user.groups if g.id != group.id]):
-            return _refused(LOCKOUT_MESSAGE)
+    if _is_admin_group(group):
+        return _refused(ADMIN_GROUP_MESSAGE)
     name = group.name
     db.session.delete(group)
     db.session.commit()
@@ -385,9 +392,8 @@ def remove_member(group_id, user_id):
     group, user = _group_and_user(group_id, user_id)
     if group is None or user is None:
         return _not_found('Gruppe oder Benutzer')
-    if user.id == current_user.id:
-        if not _would_stay_admin([g.name for g in user.groups if g.id != group.id]):
-            return _refused(LOCKOUT_MESSAGE)
+    if user.id == current_user.id and _is_admin_group(group):
+        return _refused(LOCKOUT_MESSAGE)
     if user in group.users:
         group.users.remove(user)
         db.session.commit()

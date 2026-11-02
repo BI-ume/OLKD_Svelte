@@ -158,7 +158,7 @@
 							<div class="login-actions">
 								<button type="button" class="logout-link" onclick={handleLogout}>Abmelden</button>
 								{#if $isAdmin}
-									<a href="/admin/">Admin</a>
+									<a href="/admin/">Administration</a>
 								{/if}
 								<a href="/projects">Projektliste</a>
 							</div>

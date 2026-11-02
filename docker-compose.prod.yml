@@ -20,7 +20,7 @@ services:
       - SECRET_KEY=  # signs the login session cookies; set a stable random secret before deploying
       - SESSION_COOKIE_SECURE=true  # cookies only over HTTPS
       - PUBLIC_URL=  # e.g. https://www.bielefeld.de/... — base for links in password recovery mails
-      - ADMIN_GROUPS=admin  # comma-separated; members may use the admin interface
+      - ADMIN_GROUP=mm_admin  # members may use the admin interface and see all protected layers/projects
       # MAIL_SERVER, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_USE_TLS, MAIL_USE_SSL,
       # MAIL_DEFAULT_SENDER: from the non-public config (same names as the AngularJS app)
     healthcheck:

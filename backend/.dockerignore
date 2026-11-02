@@ -16,6 +16,9 @@ __pycache__
 # Logs
 *.log
 
+# Local SQLite user database (start-dev.sh) — never bake user data into an image
+data
+
 # Docker files
 Dockerfile
 .dockerignore

@@ -12,7 +12,10 @@ services:
       # Mount source code for hot reload
       - ./backend/munimap:/app/munimap:ro
       - ./backend/configs:/app/configs  # writable for admin YAML editor
-      - ./backend/data:/app/data  # local SQLite user database
+      # Local SQLite user database in a Docker-managed volume: owned by the
+      # container user whatever the host user's uid. `docker compose down -v`
+      # deletes it.
+      - user-db:/app/data
     environment:
       - FLASK_APP=munimap.app:create_app
       - FLASK_ENV=development
@@ -45,3 +48,6 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+
+volumes:
+  user-db:

@@ -45,7 +45,8 @@ OLKD_Svelte/
 ├── backend/                      # Standalone Flask API
 │   ├── munimap/                  # Flask application
 │   │   └── alembic/              # User database migrations
-│   ├── data/                     # Local SQLite user database (development, git-ignored)
+│   ├── data/                     # Local SQLite user database for start-dev.sh (git-ignored;
+│   │                             #   Docker uses the volume user-db instead)
 │   ├── configs/                  # YAML configuration files
 │   │   ├── app_configs/          # Application configurations
 │   │   ├── layers_conf/          # Layer definitions
@@ -106,7 +107,7 @@ docker compose logs -f
 # Stop containers
 docker compose down
 
-# Remove all containers and volumes
+# Remove all containers and volumes (includes the local user database, see below)
 docker compose down -v
 ```
 
@@ -205,8 +206,13 @@ can work on the same user data.
 ### Database
 
 - `DATABASE_URL` selects the database (any SQLAlchemy URL, e.g. `postgresql://...`).
-- Without it, a local SQLite file `backend/data/munimap.sqlite` is used. `start-dev.sh`
-  and `docker compose up` create and update it with `alembic upgrade head`.
+- Without it, a local SQLite file `data/munimap.sqlite` is used, created and updated with
+  `alembic upgrade head` on every start:
+  - `docker compose up`: inside the Docker volume `user-db` (mounted at `/app/data`), so it
+    works whatever your user id. To inspect it, copy it out with
+    `docker compose cp backend:/app/data/munimap.sqlite .` and open the copy in any SQLite
+    tool; `docker compose down -v` deletes it.
+  - `./start-dev.sh`: in `backend/data/` on your machine.
 - Schema changes go through Alembic (`backend/munimap/alembic/`). The models only declare
   the columns the application uses, so `alembic revision --autogenerate` proposes dropping
   the others — review every generated migration before applying it.

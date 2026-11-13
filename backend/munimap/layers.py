@@ -42,6 +42,18 @@ def merge_dict(target, base):
     return result
 
 
+def wms_layers_param(layer_conf):
+    """The WMS LAYERS parameter the browser sends for this layer.
+
+    Through the proxy it is the configured name, which the proxy checks and
+    translates to the map server's internal names (munimap/wms_proxy.py). A
+    directAccess layer goes straight to the map server, so it needs those names.
+    """
+    if layer_conf.get('hash'):
+        return layer_conf['name']
+    return ','.join(layer_conf.get('source', {}).get('layers') or [layer_conf['name']])
+
+
 def anol_background_layer(layer_conf):
     """Create background layer configuration for frontend."""
     source = None
@@ -60,16 +72,10 @@ def anol_background_layer(layer_conf):
             'matrixSet': layer_conf['source']['matrixSet']
         }
     elif layer_conf['type'] in ('wms', 'tiledwms'):
-        # Always use source.layers for WMS LAYERS parameter if available
-        if layer_conf.get('source', {}).get('layers'):
-            layers = ','.join(layer_conf['source']['layers'])
-        else:
-            layers = layer_conf['name']
-
         source = {
             'format': layer_conf['source']['format'],
             'params': {
-                'LAYERS': layers,
+                'LAYERS': wms_layers_param(layer_conf),
                 'SRS': layer_conf['source']['srs']
             }
         }
@@ -115,16 +121,10 @@ def anol_overlay_layer(layer_conf):
         source['dataProjection'] = layer_conf['source']['srs']
         source['file'] = layer_conf['source']['file']
     elif layer_conf['type'] in ('wms', 'tiledwms'):
-        # Always use source.layers for WMS LAYERS parameter if available
-        if layer_conf.get('source', {}).get('layers'):
-            layers = ','.join(layer_conf['source']['layers'])
-        else:
-            layers = layer_conf['name']
-
         source = {
             'format': layer_conf['source']['format'],
             'params': {
-                'LAYERS': layers,
+                'LAYERS': wms_layers_param(layer_conf),
                 'SRS': layer_conf['source']['srs']
             }
         }

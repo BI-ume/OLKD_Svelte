@@ -3,10 +3,14 @@ import time
 import yaml
 import logging
 import requests
-from flask import Flask, jsonify, send_from_directory, request, Response
+import posixpath
+from flask import Flask, g, jsonify, send_from_directory, request, Response, session
 from flask_cors import CORS
+from flask_login import current_user
 
+from munimap.access import is_protected, layer_allowed, project_allowed, visible_layers
 from munimap.layers import load_layers_config, create_anol_layers
+from munimap.wms_proxy import ProxyRefused, upstream_params
 from munimap.app_layers_def import prepare_layers_def, prepare_catalog_names, prepare_catalog_group_def
 from munimap.export import export_bp
 from munimap.munimap_transport.views import transport_api
@@ -97,6 +101,8 @@ def _warn_if_no_admin(app):
 
 def _load_layers(app):
     """Load (or reload) layers config into app context. Called at startup and by the admin reload endpoint."""
+    # Read again on first use, see munimap/access.py
+    app.protected_layers = None
     layers_conf_dir = app.config['LAYERS_CONF_DIR']
     if not os.path.exists(layers_conf_dir):
         log.warning(f'Layers config directory not found: {layers_conf_dir}')
@@ -183,6 +189,21 @@ def create_app(config_path=None):
     def inject_site_info():
         return {'site': SITE_INFO, 'csrf_token': csrf_token}
 
+    # Registered before Flask-Login's hook and so running after it (after_request
+    # runs in reverse order): that hook reads the session on every request, which
+    # makes Flask add `Vary: Cookie` even to public map tiles.
+    @app.after_request
+    def keep_public_responses_cacheable(response):
+        if g.get('public_response'):
+            session.accessed = False
+        return response
+
+    # If protection data cannot be read, refuse rather than treat layers as public
+    @app.errorhandler(SQLAlchemyError)
+    def user_database_unavailable(e):
+        log.error(f'User database error: {e.__class__.__name__}: {e}')
+        return jsonify({'error': 'Die Benutzerdatenbank ist nicht erreichbar.'}), 503
+
     # User database (users, groups, protected layers/projects, saved settings).
     # Schema changes go through Alembic only; see munimap/alembic/.
     app.config['SQLALCHEMY_DATABASE_URI'] = database_uri()
@@ -215,11 +236,29 @@ def create_app(config_path=None):
             except OSError:
                 pass
 
+    def _project_refusal(config):
+        """The 401/403 answer if the current user may not open this project, else None.
+
+        A name without config file gets the default config, so the default
+        project's protection applies to it.
+        """
+        path = os.path.join(app.config['APP_CONFIG_DIR'], f'{config}.yaml')
+        project = config if config and os.path.exists(path) else 'default'
+        if project_allowed(project):
+            return None
+        if current_user.is_authenticated:
+            return jsonify({'error': 'Kein Zugriff auf dieses Projekt'}), 403
+        return jsonify({'error': 'Dieses Projekt erfordert eine Anmeldung'}), 401
+
     # API Routes
     @app.route('/api/v1/app/<config>/config')
     @app.route('/api/v1/app/config')
     def get_config(config=None):
-        """Return app configuration and layers for frontend."""
+        """Return app configuration and the layers this user may see."""
+        refusal = _project_refusal(config)
+        if refusal:
+            return refusal
+        anol_layers = visible_layers(app.anol_layers)
         try:
             app_config = load_app_config(
                 config,
@@ -227,29 +266,44 @@ def create_app(config_path=None):
             )
             layers_def = prepare_layers_def(
                 app_config,
-                app.anol_layers,
+                anol_layers,
                 app.layers_config.get('layers', {})
             )
-            return jsonify({
+            response = jsonify({
                 'app': app_config,
                 'layers': layers_def,
                 'site': SITE_INFO
             })
+            # Differs per user
+            response.headers['Cache-Control'] = 'private, no-store'
+            return response
         except Exception as e:
             log.error(f"Error loading config: {e}")
             return jsonify({'error': str(e)}), 500
 
     @app.route('/static_geojson/<path:filename>')
     def serve_static_geojson(filename):
-        """Serve static GeoJSON files."""
-        return send_from_directory(
+        """Serve static GeoJSON files; those of protected layers only to who may see them."""
+        requested = posixpath.normpath(filename)
+        owners = [name for name, layer in app.layers_config.get('layers', {}).items()
+                  if layer['type'] == 'static_geojson'
+                  and posixpath.normpath(layer['source'].get('file', '')) == requested]
+        if any(is_protected(name) for name in owners):
+            if not any(layer_allowed(name) for name in owners):
+                return jsonify({'error': 'Kein Zugriff'}), 403
+        else:
+            g.public_response = True
+        response = send_from_directory(
             app.config['STATIC_GEOJSON_DIR'],
             filename
         )
+        if not g.get('public_response'):
+            response.headers['Cache-Control'] = 'private'
+        return response
 
     @app.route('/proxy/wms/<hash>/service')
     def proxy_wms(hash):
-        """Proxy WMS requests to hide actual service URLs."""
+        """Proxy WMS requests to hide actual service URLs and to enforce layer access."""
         hash_map = app.layers_config.get('hash_map', {})
 
         if hash not in hash_map:
@@ -258,8 +312,13 @@ def create_app(config_path=None):
 
         target_url = hash_map[hash]
 
-        # Forward all query parameters
-        params = dict(request.args)
+        try:
+            params, protected = upstream_params(
+                request.args, hash, app.layers_config.get('layers', {})
+            )
+        except ProxyRefused as e:
+            log.warning(f'WMS proxy refused ({e.status}): {e.message}')
+            return jsonify({'error': e.message}), e.status
 
         try:
             # Make request to actual WMS server
@@ -275,11 +334,16 @@ def create_app(config_path=None):
             headers = [(name, value) for name, value in resp.raw.headers.items()
                       if name.lower() not in excluded_headers]
 
-            return Response(
+            response = Response(
                 resp.content,
                 status=resp.status_code,
                 headers=headers
             )
+            if protected:
+                response.headers['Cache-Control'] = 'private'
+            else:
+                g.public_response = True
+            return response
         except requests.RequestException as e:
             log.error(f"Proxy error for {target_url}: {e}")
             return jsonify({'error': 'Proxy request failed'}), 502
@@ -304,6 +368,9 @@ def create_app(config_path=None):
             log.warning(f"SensorThings proxy: layer '{layer_name}' does not match hash")
             return jsonify({'error': 'Unknown layer'}), 404
 
+        if not layer_allowed(layer_name):
+            return jsonify({'error': f'Kein Zugriff auf den geschützten Layer „{layer_name}“'}), 403
+
         base_url = hash_map[hash].rstrip('/')
         target_url = f'{base_url}/{api_version}/{root}'
 
@@ -325,7 +392,11 @@ def create_app(config_path=None):
     @app.route('/api/v1/app/<config>/catalog')
     @app.route('/api/v1/app/catalog')
     def get_catalog(config=None):
-        """Return catalog-eligible groups for the catalog panel."""
+        """Return the catalog-eligible groups this user may see."""
+        refusal = _project_refusal(config)
+        if refusal:
+            return refusal
+        anol_layers = visible_layers(app.anol_layers)
         try:
             app_config = load_app_config(
                 config,
@@ -336,10 +407,12 @@ def create_app(config_path=None):
 
             groups = prepare_catalog_names(
                 app_config,
-                app.anol_layers,
+                anol_layers,
                 app.layers_config.get('layers', {})
             )
-            return jsonify({'groups': groups})
+            response = jsonify({'groups': groups})
+            response.headers['Cache-Control'] = 'private, no-store'
+            return response
         except Exception as e:
             log.error(f"Error loading catalog: {e}")
             return jsonify({'error': str(e)}), 500
@@ -347,7 +420,11 @@ def create_app(config_path=None):
     @app.route('/api/v1/app/<config>/catalog/group/<name>')
     @app.route('/api/v1/app/catalog/group/<name>')
     def get_catalog_group(config=None, name=None):
-        """Return full group definition for a catalog item."""
+        """Return full group definition for a catalog item, with the layers this user may see."""
+        refusal = _project_refusal(config)
+        if refusal:
+            return refusal
+        anol_layers = visible_layers(app.anol_layers)
         try:
             app_config = load_app_config(
                 config,
@@ -359,13 +436,15 @@ def create_app(config_path=None):
             group_def = prepare_catalog_group_def(
                 name,
                 app_config,
-                app.anol_layers,
+                anol_layers,
                 app.layers_config.get('layers', {})
             )
             if group_def is None:
                 return jsonify({'error': f'Group "{name}" not found in catalog'}), 404
 
-            return jsonify({'group': group_def})
+            response = jsonify({'group': group_def})
+            response.headers['Cache-Control'] = 'private, no-store'
+            return response
         except Exception as e:
             log.error(f"Error loading catalog group: {e}")
             return jsonify({'error': str(e)}), 500
@@ -374,6 +453,10 @@ def create_app(config_path=None):
     @app.route('/api/v1/app/catalog/names')
     def get_catalog_names(config=None):
         """Resolve layer/group names to titles for featureinfo catalog display."""
+        refusal = _project_refusal(config)
+        if refusal:
+            return refusal
+        anol_layers = visible_layers(app.anol_layers)
         try:
             names_param = request.args.get('names', '')
             if not names_param:
@@ -383,7 +466,6 @@ def create_app(config_path=None):
             if not names:
                 return jsonify({'groups': [], 'layers': []})
 
-            anol_layers = app.anol_layers
             result = {'groups': [], 'layers': []}
 
             # Build lookup of all groups and layers

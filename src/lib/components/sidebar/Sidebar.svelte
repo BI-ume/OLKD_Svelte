@@ -49,6 +49,16 @@
 		authStore.logout();
 	}
 
+	// Which layers and projects are visible depends on who is logged in
+	let lastUserId: number | null = null;
+	$effect(() => {
+		const userId = $authStore.user?.id ?? null;
+		if (userId !== lastUserId) {
+			lastUserId = userId;
+			configStore.recheckAccess();
+		}
+	});
+
 	// Initialize from config
 	onMount(() => {
 		const defaultOpen = $configStore.app?.sidebar?.defaultOpen ?? true;

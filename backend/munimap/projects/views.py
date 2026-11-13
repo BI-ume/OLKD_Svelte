@@ -1,10 +1,38 @@
-from flask import Blueprint, current_app, render_template
+from urllib.parse import urlparse
+
+from flask import Blueprint, current_app, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from munimap.admin.views import _list_yamls
 from munimap.model import ProtectedProject
 
 projects_bp = Blueprint('projects', __name__, template_folder='templates')
+
+
+def _safe_next(target):
+    """Only a path on this site: the login must not forward people to other sites."""
+    if not target or not target.startswith('/') or target.startswith('//') or '\\' in target:
+        return None
+    parsed = urlparse(target)
+    return target if not parsed.scheme and not parsed.netloc else None
+
+
+@projects_bp.get('/login')
+def login():
+    """Login for pages that need one; goes back to `next` afterwards.
+
+    session.js reloads the page after a successful login, which lands here
+    logged in.
+    """
+    if current_user.is_authenticated:
+        return redirect(_safe_next(request.args.get('next')) or url_for('projects.projects'))
+    return render_template('login.html', heading='Anmeldung')
+
+
+@projects_bp.get('/no-access')
+def no_access():
+    """Where the map app sends a logged-in user without access to a protected project."""
+    return render_template('no_access.html', message='für dieses Projekt'), 403
 
 
 @projects_bp.get('/projects')

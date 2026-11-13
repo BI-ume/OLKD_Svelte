@@ -14,7 +14,7 @@ from flask import current_app, jsonify
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 
-from munimap.admin.views import admin_bp, _list_yamls
+from munimap.admin.views import admin_bp, _list_yamls, _touch_reload_flag
 from munimap.extensions import db
 from munimap.model import MBGroup, MBUser, ProtectedLayer, ProtectedProject
 from munimap.model.mb_user import mb_user_mb_group
@@ -40,6 +40,21 @@ def _configured_projects():
 LAYERS = Kind('layers', 'Layer', ProtectedLayer, _configured_layers)
 PROJECTS = Kind('projects', 'Projekt', ProtectedProject, _configured_projects)
 KINDS = {k.key: k for k in (LAYERS, PROJECTS)}
+
+
+def _protection_changed(kind):
+    """Make every server process reread the protected layer names (munimap/access.py)."""
+    if kind is LAYERS:
+        current_app.protected_layers = None
+        _touch_reload_flag(current_app.config['LAYERS_CONF_DIR'])
+
+
+def _direct_access(kind, name):
+    """Such a layer loads straight from the map server: it can be hidden, not secured."""
+    if kind is not LAYERS:
+        return False
+    layer = current_app.layers_config.get('layers', {}).get(name, {})
+    return bool(layer.get('source', {}).get('directAccess'))
 
 
 def _title(item):
@@ -84,6 +99,7 @@ def _list(kind):
             'title': configured.get(name) or (_title(item) if item else name),
             'protected': item is not None,
             'missingConfig': name not in configured,
+            'directAccess': _direct_access(kind, name),
             'groups': sorted((g.name for g in item.groups), key=str.lower) if item else [],
         })
     return jsonify({kind.key: entries})
@@ -100,6 +116,7 @@ def _detail(kind, name):
         'title': configured.get(name) or (_title(item) if item else name),
         'protected': item is not None,
         'missingConfig': name not in configured,
+        'directAccess': _direct_access(kind, name),
         'groups': groups,
         'userCount': user_count,
         'adminGroup': _admin_group_info(),
@@ -131,6 +148,7 @@ def protect(kind_key, name):
             item.title = configured[name]
         db.session.add(item)
         db.session.commit()
+        _protection_changed(kind)
     return jsonify({'message': f'{kind.label} „{name}“ ist geschützt'})
 
 
@@ -142,6 +160,7 @@ def unprotect(kind_key, name):
     if item is not None:
         db.session.delete(item)
         db.session.commit()
+        _protection_changed(kind)
     return jsonify({'message': f'Schutz für {kind.label} „{name}“ aufgehoben'})
 
 

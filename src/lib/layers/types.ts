@@ -214,6 +214,7 @@ export interface GroupConfig {
 export interface LayersDef {
 	backgroundLayer: LayerConfig[];
 	overlays: GroupConfig[];
+	overviewLayer?: { url: string; layers: string; format: string; srs: string } | null;
 }
 
 // Map configuration

@@ -142,7 +142,8 @@ FLASK_APP=munimap.app:create_app flask run --host=0.0.0.0 --port=8080
 - `GET /api/v1/app/<config>/config` - Application and layer configuration
 - `GET /api/v1/app/config` - Default configuration
 - `GET /api/v1/app/<config>/catalog` - Catalog groups
-- `GET /proxy/wms/<hash>/service` - WMS proxy for map tiles
+- `GET /proxy/wms/<hash>/service` - WMS proxy (`GetMap`, `GetFeatureInfo`, `GetLegendGraphic`);
+  layers by their configured name
 - `GET /proxy/sensorthings/<hash>/<layer_name>/...` - SensorThings proxy
 - `GET /static_geojson/<filename>` - Static GeoJSON files
 - `GET /health` - Health check
@@ -216,6 +217,16 @@ can work on the same user data.
 - Schema changes go through Alembic (`backend/munimap/alembic/`). The models only declare
   the columns the application uses, so `alembic revision --autogenerate` proposes dropping
   the others — review every generated migration before applying it.
+
+### Protected layers and projects
+
+Layers and projects are public unless protected in the admin interface. Protected ones are
+visible to the admin group and to the groups assigned to them; the backend enforces this in
+the config and catalog endpoints, the proxies and print. Changes in the admin interface apply
+immediately. After changing protection directly in the database, restart the backend.
+
+A layer with `directAccess: true` loads straight from its map server, so protecting it only
+hides it from unauthorized users; the admin interface marks such layers.
 
 ### First start and lockouts
 

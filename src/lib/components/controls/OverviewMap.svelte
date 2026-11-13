@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
+	import { get } from 'svelte/store';
 	import { OverviewMap as OLOverviewMap } from 'ol/control';
 	import TileLayer from 'ol/layer/Tile';
 	import TileWMS from 'ol/source/TileWMS';
 	import { mapStore, mapReady } from '$lib/stores/mapStore';
+	import { layersConfig } from '$lib/stores/configStore';
 
 	interface Props {
 		sidebarOpen?: boolean;
@@ -35,16 +37,17 @@
 
 	function initOverviewMap() {
 		const map = mapStore.getMap();
-		if (!map) return;
+		// Configured in map.overviewLayer; absent if this user may not see it
+		const layer = get(layersConfig)?.overviewLayer;
+		if (!map || !layer) return;
 
-		// Create a simple WMS layer for the overview
 		const overviewLayer = new TileLayer({
 			source: new TileWMS({
-				url: '/proxy/wms/37839f35579e0cc42562c9bdbf4e04e9734c9a5225af144b4ee50ef9/service',
+				url: layer.url,
 				params: {
-					LAYERS: 'map',
-					FORMAT: 'image/png',
-					SRS: 'EPSG:25832'
+					LAYERS: layer.layers,
+					FORMAT: layer.format,
+					SRS: layer.srs
 				}
 			})
 		});

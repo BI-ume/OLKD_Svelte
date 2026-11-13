@@ -3,6 +3,9 @@
 
 from copy import deepcopy
 
+from munimap.access import layer_allowed
+from munimap.layers import wms_layers_param
+
 
 def is_active(name, active, includes=[], excludes=[], explicits=[]):
     """Check if a layer should be active based on include/exclude rules."""
@@ -169,11 +172,27 @@ def prepare_overlays(app_config, anol_layers, layers_config):
     return overlays
 
 
+def prepare_overview_layer(app_config, layers_config):
+    """The WMS layer of the overview map (map.overviewLayer), if this user may see it."""
+    name = app_config.get('map', {}).get('overviewLayer')
+    layer_conf = layers_config.get(name)
+    if layer_conf is None or layer_conf.get('type') not in ('wms', 'tiledwms') or not layer_allowed(name):
+        return None
+    url = f"/proxy/wms/{layer_conf['hash']}/service" if layer_conf.get('hash') else layer_conf.get('url')
+    return {
+        'url': url,
+        'layers': wms_layers_param(layer_conf),
+        'format': layer_conf['source'].get('format', 'image/png'),
+        'srs': layer_conf['source'].get('srs'),
+    }
+
+
 def prepare_layers_def(app_config, anol_layers, layers_config):
     """Prepare full layer definition for frontend."""
     return {
         'backgroundLayer': prepare_background_layers(app_config, anol_layers, layers_config),
-        'overlays': prepare_overlays(app_config, anol_layers, layers_config)
+        'overlays': prepare_overlays(app_config, anol_layers, layers_config),
+        'overviewLayer': prepare_overview_layer(app_config, layers_config),
     }
 
 

@@ -25,6 +25,7 @@ map:
     maxZoom: 20
     sidebar: 'overlay'
     defaultBackground: stadtplan_bi
+    overviewLayer: stadtplan_bi
     defaultOverlays:
         - bielefeldkarte_2022_r
 

@@ -27,6 +27,12 @@ var Protection = (function() {
   function statusBadges(item) {
     var out = [];
     if (item.protected) out.push('<span class="badge badge-protected">geschützt</span>');
+    if (item.protected && item.directAccess) {
+      out.push('<span class="badge badge-warning" title="Der Browser lädt diesen Layer direkt vom ' +
+        'Kartendienst, nicht über unseren Server. Er wird Unberechtigten nicht angezeigt, die ' +
+        'Daten bleiben unter der Adresse des Dienstes aber erreichbar.">Direktzugriff – nur ' +
+        'ausgeblendet, nicht gesichert</span>');
+    }
     if (item.missingConfig) {
       out.push('<span class="badge badge-warning" title="In der Datenbank geschützt, aber in keiner ' +
         'Konfiguration vorhanden">Konfiguration fehlt</span>');
@@ -163,11 +169,13 @@ var Protection = (function() {
       unprotect(kindKey, { name: item.name, groups: item.groups.map(function(g) { return g.name; }) });
     });
 
+    // Taken before waiting: the user may have moved on when the answer arrives
+    var groupsContainer = U.view.querySelector('#item-groups');
     var groupsRes = await U.api('GET', '/admin/api/groups');
     // The admin group sees everything; assigning it would change nothing
     var groups = (groupsRes && groupsRes.ok ? groupsRes.data.groups : [])
       .filter(function(g) { return !g.isAdminGroup; });
-    U.dualList(U.view.querySelector('#item-groups'), {
+    U.dualList(groupsContainer, {
       numericKeys: true,
       items: groups.map(function(g) { return { key: g.id, label: g.name, sub: g.title }; }),
       assigned: item.groups.map(function(g) { return g.id; }),
@@ -177,6 +185,7 @@ var Protection = (function() {
         var fresh = await U.api('GET', url);
         if (!fresh || !fresh.ok) return;
         var summary = U.view.querySelector('#access-summary');
+        if (!summary) return;
         summary.innerHTML = accessSummaryHtml(fresh.data.item);
         bindGroupLinks(summary);
       }

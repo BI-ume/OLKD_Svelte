@@ -10,6 +10,31 @@ interface ConfigState {
 	configId: string | null;
 }
 
+/**
+ * A protected project answers 401 (log in, then come back here) or 403 (logged
+ * in, but no access). Returns true when the page is on its way elsewhere.
+ */
+function redirectIfRefused(status: number): boolean {
+	if (status === 401) {
+		const here = window.location.pathname + window.location.search;
+		window.location.assign(`/login?next=${encodeURIComponent(here)}`);
+		return true;
+	}
+	if (status === 403) {
+		window.location.assign('/no-access');
+		return true;
+	}
+	return false;
+}
+
+function layerNames(layers: LayersDef | null): string[] {
+	if (!layers) return [];
+	return [
+		...layers.backgroundLayer.map((l) => l.name),
+		...layers.overlays.flatMap((g) => (g.layers ?? []).map((l) => l.name))
+	];
+}
+
 function createConfigStore() {
 	const { subscribe, set, update } = writable<ConfigState>({
 		app: null,
@@ -32,6 +57,8 @@ function createConfigStore() {
 			try {
 				const response = await fetch(`/api/v1/app/${configId}/config`);
 
+				if (redirectIfRefused(response.status)) return;
+
 				if (!response.ok) {
 					throw new Error(`Failed to load configuration: ${response.status} ${response.statusText}`);
 				}
@@ -53,6 +80,26 @@ function createConfigStore() {
 					loading: false,
 					error: errorMessage
 				}));
+			}
+		},
+
+		/**
+		 * After a login or logout: leave the project if it is no longer allowed,
+		 * reload if the user now sees other layers. Otherwise nothing happens, so
+		 * unsaved work on the map (drawings) survives.
+		 */
+		recheckAccess: async (): Promise<void> => {
+			const { configId, layers } = get({ subscribe });
+			if (!configId || !layers) return;
+			try {
+				const response = await fetch(`/api/v1/app/${configId}/config`);
+				if (redirectIfRefused(response.status) || !response.ok) return;
+				const data: ConfigApiResponse = await response.json();
+				if (layerNames(data.layers).join() !== layerNames(layers).join()) {
+					window.location.reload();
+				}
+			} catch {
+				/* backend not reachable: stay on the page */
 			}
 		},
 

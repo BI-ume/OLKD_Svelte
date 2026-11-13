@@ -33,6 +33,7 @@ venv/
 ENV/
 *.egg-info/
 backend/data/
+backend/configs/layers_conf/.admin_reload
 
 # IDE
 .idea/

@@ -37,6 +37,14 @@ export default defineConfig({
 			'/projects': {
 				target: backendUrl,
 				changeOrigin: true
+			},
+			'/login': {
+				target: backendUrl,
+				changeOrigin: true
+			},
+			'/no-access': {
+				target: backendUrl,
+				changeOrigin: true
 			}
 		}
 	}

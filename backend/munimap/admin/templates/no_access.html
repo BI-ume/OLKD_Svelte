@@ -23,14 +23,19 @@
 
 <div class="container page-content">
   <p>
+    {% if current_user.is_authenticated %}
     Sie sind als <strong>{{ current_user.name }}</strong> angemeldet, haben aber keine
-    Berechtigung für die Admin-Oberfläche.
+    Berechtigung {{ message }}.
+    {% else %}
+    Sie haben keine Berechtigung {{ message }}.
+    {% endif %}
   </p>
   <p>
     <a href="{{ url_for('projects.projects') }}" class="btn btn-default btn-sm">Projektliste</a>
     <a href="/app/" class="btn btn-default btn-sm">Zur Karte</a>
   </p>
 
+  {% include '_contact.html' %}
   {% include '_footer.html' %}
 </div>
 

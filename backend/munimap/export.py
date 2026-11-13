@@ -4,6 +4,8 @@ import logging
 import requests
 from flask import Blueprint, jsonify, request, Response, current_app
 
+from munimap.access import layer_allowed
+
 log = logging.getLogger('munimap.export')
 
 export_bp = Blueprint('export', __name__)
@@ -195,6 +197,11 @@ def submit_print_job():
         data = request.get_json()
         if not data:
             return jsonify({'error': 'No data provided'}), 400
+
+        # MapFish gets the real service URLs, so the proxy's check does not apply
+        forbidden = [name for name in data.get('layers', []) if not layer_allowed(name)]
+        if forbidden:
+            return jsonify({'error': f'Kein Zugriff auf: {", ".join(forbidden)}'}), 403
 
         # Build MapFish Print specification
         spec = build_mapfish_spec(data, current_app.layers_config)

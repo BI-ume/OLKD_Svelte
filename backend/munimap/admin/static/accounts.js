@@ -268,8 +268,10 @@ var Accounts = (function() {
     });
 
     if (user) {
+      // Taken before waiting: the user may have moved on when the answer arrives
+      var groupsContainer = U.view.querySelector('#user-groups');
       await loadGroups();
-      U.dualList(U.view.querySelector('#user-groups'), {
+      U.dualList(groupsContainer, {
         numericKeys: true,
         items: state.groups.map(function(g) { return { key: g.id, label: g.name, sub: g.title }; }),
         assigned: user.groups.map(function(g) { return g.id; }),

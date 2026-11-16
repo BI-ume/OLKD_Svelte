@@ -157,20 +157,39 @@
 				</div>
 				{#if showLogin}
 					{#if $isLoggedIn}
+						<!-- Icons as in the admin sidebar (backend/munimap/admin/templates/admin_index.html) -->
 						<div class="login-status">
-							<span class="login-user">
-								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-									<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-									<circle cx="12" cy="7" r="4"></circle>
-								</svg>
-								Angemeldet als: {$userName}
-							</span>
+							<div class="login-line">
+								<span class="login-user">
+									<svg viewBox="0 0 16 16" class="icon">
+										<path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 1c-3 0-6 1.5-6 4v1h12v-1c0-2.5-3-4-6-4z" />
+									</svg>
+									<span class="login-name">Angemeldet als: {$userName}</span>
+								</span>
+								<button type="button" class="logout-link" onclick={handleLogout}>
+									<svg viewBox="0 0 16 16" class="icon">
+										<path d="M6 2h5v2H8v8h3v2H6V2zm6 3l3 3-3 3V9H9V7h3V5z" />
+									</svg>Abmelden
+								</button>
+							</div>
 							<div class="login-actions">
-								<button type="button" class="logout-link" onclick={handleLogout}>Abmelden</button>
+								<a href="/projects">
+									<svg viewBox="0 0 16 16" class="icon">
+										<path d="M2 3h2v2H2V3zm4 0h8v2H6V3zM2 7h2v2H2V7zm4 0h8v2H6V7zm-4 4h2v2H2v-2zm4 0h8v2H6v-2z" />
+									</svg>Projektliste
+								</a>
+								<a href="/password/change" target="_blank" rel="noopener">
+									<svg viewBox="0 0 16 16" class="icon">
+										<path d="M10.5 1a4.5 4.5 0 0 0-4.3 5.8L1 12v3h3v-2h2v-2h2l1.2-1.2A4.5 4.5 0 1 0 10.5 1zm1 2.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z" />
+									</svg>Passwort ändern
+								</a>
 								{#if $isAdmin}
-									<a href="/admin/">Administration</a>
+									<a href="/admin/">
+										<svg viewBox="0 0 16 16" class="icon">
+											<path d="M14 9V7l-1.8-.4a4.5 4.5 0 0 0-.5-1.2l1-1.5-1.4-1.4-1.5 1a4.5 4.5 0 0 0-1.2-.5L8.2 1H6.8l-.4 1.8a4.5 4.5 0 0 0-1.2.5l-1.5-1-1.4 1.4 1 1.5a4.5 4.5 0 0 0-.5 1.2L1 7v2l1.8.4c.1.4.3.8.5 1.2l-1 1.5 1.4 1.4 1.5-1c.4.2.8.4 1.2.5l.4 1.8h2l.4-1.8c.4-.1.8-.3 1.2-.5l1.5 1 1.4-1.4-1-1.5c.2-.4.4-.8.5-1.2L14 9zM7.5 10a2 2 0 1 1 0-4 2 2 0 0 1 0 4z" />
+										</svg>Administration
+									</a>
 								{/if}
-								<a href="/projects">Projektliste</a>
 							</div>
 						</div>
 					{:else}
@@ -499,22 +518,46 @@
 		font-size: 12px;
 	}
 
+	.login-line {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
 	.login-user {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		min-width: 0;
 	}
 
-	.login-user svg {
-		width: 14px;
-		height: 14px;
+	/* Long names shorten rather than push „Abmelden" off the line */
+	.login-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.login-status .icon {
+		width: 12px;
+		height: 12px;
+		margin-right: 4px;
 		flex-shrink: 0;
+		vertical-align: -0.125em;
+		fill: currentColor;
+	}
+
+	.logout-link {
+		flex-shrink: 0;
+		white-space: nowrap;
 	}
 
 	.login-actions {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
+		gap: 2px 12px;
 	}
 
 	.login-actions a,

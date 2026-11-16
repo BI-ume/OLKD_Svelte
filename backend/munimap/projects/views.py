@@ -4,7 +4,7 @@ from flask import Blueprint, current_app, redirect, render_template, request, ur
 from flask_login import current_user
 
 from munimap.admin.views import _list_yamls
-from munimap.model import ProtectedProject
+from munimap.model import EmailVerification, ProtectedProject
 
 projects_bp = Blueprint('projects', __name__, template_folder='templates')
 
@@ -32,7 +32,32 @@ def login():
 @projects_bp.get('/no-access')
 def no_access():
     """Where the map app sends a logged-in user without access to a protected project."""
-    return render_template('no_access.html', message='für dieses Projekt'), 403
+    return render_template('no_access.html', heading='Kein Zugriff', message='für dieses Projekt'), 403
+
+
+# ── Password pages ────────────────────────────────────────────────────────────
+# Forms for the auth API (munimap/auth/views.py); password.js sends them.
+
+@projects_bp.get('/password/forgot')
+def password_forgot():
+    return render_template('password_forgot.html', heading='Passwort vergessen')
+
+
+@projects_bp.get('/password/recover/<token>')
+def password_recover(token):
+    """The page the recovery mail links to."""
+    verify = EmailVerification.by_hash(token)
+    if verify is None or verify.expired:
+        return render_template('password_recover.html', heading='Neues Passwort', username=None), 404
+    return render_template('password_recover.html', heading='Neues Passwort',
+                           username=verify.user.name, token=token)
+
+
+@projects_bp.get('/password/change')
+def password_change():
+    if not current_user.is_authenticated:
+        return redirect(url_for('projects.login', next=url_for('projects.password_change')))
+    return render_template('password_change.html', heading='Passwort ändern')
 
 
 @projects_bp.get('/projects')
@@ -54,4 +79,6 @@ def projects():
         mine = {p.name for p in current_user.projects}
         projects = [{'name': n, 'protected': True} for n in config_names if n in mine]
 
-    return render_template('projects.html', projects=projects)
+    # After a password recovery, password.js comes here with ?passwort=neu
+    password_reset = request.args.get('passwort') == 'neu'
+    return render_template('projects.html', projects=projects, password_reset=password_reset)

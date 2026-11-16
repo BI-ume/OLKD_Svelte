@@ -154,6 +154,8 @@ FLASK_APP=munimap.app:create_app flask run --host=0.0.0.0 --port=8080
   `X-CSRF-Token` header (from `GET /api/v1/auth/me`, or `<meta name="csrf-token">` on
   the server-rendered pages)
 - `GET /projects` - Project list of the logged-in user
+- `GET /login`, `/no-access`, `/password/forgot`, `/password/recover/<token>`,
+  `/password/change` - Server-rendered login and password pages
 
 ## Development Workflow
 
@@ -263,6 +265,11 @@ out of the repository.
 | `ADMIN_GROUP` | Group whose members administrate and see all protected layers and projects (default `mm_admin`) |
 | `MAX_INVALID_LOGIN_ATTEMPTS` | Failed logins before an account is locked (default `3`) |
 | `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_USE_TLS`, `MAIL_USE_SSL`, `MAIL_DEFAULT_SENDER` | Outgoing mail; without `MAIL_SERVER`, mails are only logged |
+
+To try password recovery locally without a mail server: request a link at
+`/password/forgot`, then take it from the log (`docker compose logs backend`). The dev
+compose file sets `PUBLIC_URL=http://localhost:5173`, so the link opens through the Vite
+server.
 
 ## Tech Stack
 

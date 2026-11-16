@@ -3,6 +3,9 @@
   <ul class="footer-links">
     {% if current_user.is_authenticated %}
     <li>
+      <a href="{{ url_for('projects.password_change') }}">Passwort ändern</a>
+    </li>
+    <li>
       <a href="#" data-logout>Abmelden ({{ current_user.name }})</a>
     </li>
     {% endif %}

@@ -45,6 +45,10 @@ export default defineConfig({
 			'/no-access': {
 				target: backendUrl,
 				changeOrigin: true
+			},
+			'/password': {
+				target: backendUrl,
+				changeOrigin: true
 			}
 		}
 	}

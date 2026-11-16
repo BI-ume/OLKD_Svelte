@@ -77,7 +77,7 @@ def index():
     if not current_user.is_authenticated:
         return render_template('login.html', heading='Admin-Anmeldung')
     if not current_user.is_admin:
-        return render_template('no_access.html', message='für die Admin-Oberfläche'), 403
+        return render_template('no_access.html', heading='Kein Zugriff', message='für die Admin-Oberfläche'), 403
     return render_template('admin_index.html')
 
 

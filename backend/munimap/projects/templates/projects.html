@@ -53,6 +53,9 @@
 </div>
 
 <div class="container page-content">
+  {% if password_reset %}
+  <div class="alert alert-success">Ihr neues Passwort ist gespeichert, Sie sind angemeldet.</div>
+  {% endif %}
   {% if projects %}
     {% for project in projects %}
     <div class="project-panel" data-project="{{ project.name }}">

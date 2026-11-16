@@ -1,0 +1,45 @@
+{# Frame of the server-rendered single pages (login, no access, password pages):
+   navbar, title, content, contact/footer. `heading` names the page. #}
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{{ heading }} – bielefeldGEOCLIENT</title>
+  <link rel="stylesheet" href="{{ url_for('admin.static', filename='admin.css') }}">
+</head>
+<body class="standalone">
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-login" viewBox="0 0 16 16">
+    <path d="M10 2H5v2h3v8H5v2h5V2zM4 5L1 8l3 3V9h3V7H4V5z" transform="scale(-1,1) translate(-16,0)"/>
+  </symbol>
+  <symbol id="i-save" viewBox="0 0 16 16">
+    <path d="M2 2h10l2 2v10H2V2zm2 1v3h7V3H4zm-0 6v4h8V9H4z"/>
+  </symbol>
+</svg>
+
+<nav class="page-navbar">
+  <div class="container">
+    <a href="/app/">
+      <img src="{{ url_for('admin.static', filename='logo-header.svg') }}" alt="bielefeldGEOCLIENT">
+    </a>
+  </div>
+</nav>
+
+<div class="page-title">
+  <div class="container">
+    <h2>{{ heading }}</h2>
+  </div>
+</div>
+
+<div class="container page-content">
+  {% block content %}{% endblock %}
+  {% include '_footer.html' %}
+</div>
+
+<script src="{{ url_for('admin.static', filename='session.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { authStore } from '$lib/stores/authStore';
+	import { siteInfo } from '$lib/stores/configStore';
 
 	interface Props {
 		onClose: () => void;
@@ -90,6 +91,10 @@
 				bind:this={passwordEl}
 				disabled={busy}
 			/>
+			<!-- Server pages, in a new tab so the map stays open -->
+			<a class="forgot-link" href="/password/forgot" target="_blank" rel="noopener">
+				Passwort vergessen?
+			</a>
 
 			{#if error}
 				<p class="error">{error}</p>
@@ -104,6 +109,25 @@
 				</button>
 			</div>
 		</form>
+
+		{#if $siteInfo}
+			{@const contact = $siteInfo.contact}
+			<!-- Also where the messages for inactive, expired and locked accounts send people -->
+			<div class="no-access">
+				<p><strong>Kein Zugang?</strong></p>
+				<p>
+					Melden Sie sich gerne über <a href="mailto:{contact.email}">E-Mail</a>
+					oder zu den üblichen Geschäftszeiten telefonisch unter
+					{#each contact.phones as phone, i (phone.tel)}
+						<a href="tel:{phone.tel}">{phone.label}</a>{i < contact.phones.length - 1 ? ' oder ' : ''}
+					{/each}.
+				</p>
+				<p>
+					oder wechseln Sie zu unseren
+					<a href={contact.publicServicesUrl} target="_blank" rel="noopener noreferrer">öffentlichen Diensten</a>.
+				</p>
+			</div>
+		{/if}
 	</div>
 </dialog>
 
@@ -195,6 +219,34 @@
 		margin: 10px 0 0;
 		font-size: 13px;
 		color: #c0392b;
+	}
+
+	.forgot-link {
+		display: inline-block;
+		margin-top: 6px;
+		font-size: 12px;
+		color: #1976d2;
+		text-decoration: none;
+	}
+
+	.forgot-link:hover {
+		text-decoration: underline;
+	}
+
+	.no-access {
+		margin-top: 20px;
+		padding-top: 14px;
+		border-top: 1px solid #e0e0e0;
+		font-size: 12px;
+		color: #666;
+	}
+
+	.no-access p {
+		margin: 0 0 6px;
+	}
+
+	.no-access a {
+		color: #1976d2;
 	}
 
 	.actions {

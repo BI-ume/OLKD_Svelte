@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Group } from '$lib/layers/Group';
 	import { layerStore, metadataPopupStore } from '$lib/stores';
-	import { getGroupDisplay } from '$lib/stores/layerStore';
+	import { getGroupDisplay, groupExpansion } from '$lib/stores/layerStore';
 	import LayerItem from './LayerItem.svelte';
 
 	interface Props {
@@ -13,6 +13,15 @@
 
 	let expanded = $state(!group.collapsed);
 	let showMenu = $state(false);
+
+	// A loaded profile decides which groups are expanded (profiles.ts)
+	$effect(() => {
+		const names = $groupExpansion;
+		if (names) {
+			expanded = names.has(group.name);
+			group.collapsed = !expanded;
+		}
+	});
 
 	function toggleExpanded() {
 		expanded = !expanded;

@@ -6,7 +6,8 @@
 	import { sidebarStore, sidebarIsOpen } from '$lib/stores/sidebarStore';
 	import { initializeLayers } from '$lib/layers';
 	import { applyUrlLayerState, parseUrlGroups } from '$lib/utils/urlParams';
-	import { loadProfiles, applyProfile } from '$lib/profiles';
+	import { applyProfile, findProfile, findDefaultProfile, type SavedProfile } from '$lib/profiles';
+	import { authStore, isLoggedIn } from '$lib/stores/authStore';
 	import { mapReady } from '$lib/stores/mapStore';
 	import { Map } from '$lib/components/map';
 	import { Sidebar } from '$lib/components/sidebar';
@@ -22,6 +23,7 @@
 		GotoButton,
 		MeasureButton,
 		SaveSettings,
+		ProfileMigration,
 		FeatureInfo,
 		HelpTour
 	} from '$lib/components/controls';
@@ -35,7 +37,21 @@
 	let initialized = $state(false);
 	let urlMapState = $state<{ zoom: number; x: number; y: number } | null>(null);
 
+	/** Apply once the OpenLayers map exists. */
+	function applyWhenMapReady(profile: SavedProfile) {
+		let applied = false;
+		const unsubscribe = mapReady.subscribe((ready) => {
+			if (ready && !applied) {
+				applied = true;
+				applyProfile(profile);
+				queueMicrotask(() => unsubscribe());
+			}
+		});
+	}
+
 	onMount(async () => {
+		// Read before UrlSync starts writing the map's state into the URL
+		const initialParams = new URLSearchParams(window.location.search);
 		try {
 			isLoading = true;
 			error = null;
@@ -64,23 +80,22 @@
 
 				initialized = true;
 
-				// Apply a saved profile requested via ?profile=<name>
-				// (e.g. from the admin projects page) once the map is ready
-				const profileName = new URLSearchParams(window.location.search).get('profile');
+				// A profile requested via ?profile=<name> (e.g. from /projects): from
+				// the account if logged in, else from this browser. Without one, and
+				// without map state in the URL, the project's default profile.
+				await authStore.refresh();
+				const loggedIn = get(isLoggedIn);
+				const profileName = initialParams.get('profile');
 				if (profileName) {
-					const profile = loadProfiles().find((p) => p.name === profileName);
+					const profile = await findProfile(profileName, configId, loggedIn);
 					if (profile) {
-						let applied = false;
-						const unsubscribe = mapReady.subscribe((ready) => {
-							if (ready && !applied) {
-								applied = true;
-								applyProfile(profile);
-								queueMicrotask(() => unsubscribe());
-							}
-						});
+						applyWhenMapReady(profile);
 					} else {
 						console.warn(`Profil "${profileName}" nicht gefunden`);
 					}
+				} else if (loggedIn && !initialParams.has('map') && !initialParams.has('layers')) {
+					const profile = await findDefaultProfile(configId);
+					if (profile) applyWhenMapReady(profile);
 				}
 
 				if ($componentsConfig?.helpTour !== false && !helpStore.hasBeenSeen()) {
@@ -174,6 +189,7 @@
 				{/if}
 				{#if showSaveSettings}
 					<SaveSettings />
+					<ProfileMigration />
 				{/if}
 			</div>
 			{#if showScaleLine}

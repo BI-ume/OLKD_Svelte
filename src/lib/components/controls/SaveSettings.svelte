@@ -1,40 +1,94 @@
 <script lang="ts">
+	import { get } from 'svelte/store';
 	import {
 		type SavedProfile,
+		type AccountProfile,
 		loadProfiles as loadStoredProfiles,
 		saveProfiles as persistProfiles,
+		browserProfiles,
+		removeBrowserProfile,
+		accountProfiles,
 		getCurrentState,
-		applyProfile
+		applyProfile,
+		migrationRequested
 	} from '$lib/profiles';
+	import { configStore } from '$lib/stores/configStore';
+	import { isLoggedIn } from '$lib/stores/authStore';
+
+	/**
+	 * One entry of the dialog. Logged in, new profiles go to the account;
+	 * logged out, to this browser. Browser profiles not (yet) moved into the
+	 * account stay listed below the account ones.
+	 */
+	interface Entry {
+		source: 'account' | 'browser';
+		name: string;
+		savedAt: string | null;
+		id?: number;
+		legacy?: boolean;
+		isDefault?: boolean;
+		profile?: SavedProfile;
+	}
 
 	let isDialogOpen = $state(false);
 	let dialogEl = $state<HTMLDialogElement | null>(null);
-	let profiles = $state<SavedProfile[]>([]);
+	let accountEntries = $state<Entry[]>([]);
+	let browserEntries = $state<Entry[]>([]);
+	let defaultAvailable = $state(false);
+	let accountLoading = $state(false);
 	let newProfileName = $state('');
 	let feedback = $state<{ type: 'success' | 'error'; message: string } | null>(null);
-	let renamingProfile = $state<string | null>(null);
+	let renaming = $state<Entry | null>(null);
 	let renameValue = $state('');
 	let renameInput = $state<HTMLInputElement | null>(null);
+	let busy = $state(false);
 
-	function loadProfiles() {
-		profiles = loadStoredProfiles();
+	const configId = () => get(configStore).configId || 'default';
+
+	function showFeedback(type: 'success' | 'error', message: string, ms = 2500) {
+		feedback = { type, message };
+		if (type === 'success') {
+			setTimeout(() => {
+				if (feedback?.message === message) feedback = null;
+			}, ms);
+		}
 	}
 
-	function saveProfiles() {
-		persistProfiles(profiles);
+	async function refresh() {
+		browserEntries = browserProfiles(configId()).map((p) => ({
+			source: 'browser',
+			name: p.name,
+			savedAt: p.savedAt ?? null,
+			profile: p
+		}));
+		if (!$isLoggedIn) {
+			accountEntries = [];
+			return;
+		}
+		accountLoading = true;
+		try {
+			const data = await accountProfiles.list(configId());
+			defaultAvailable = data.defaultAvailable;
+			accountEntries = data.profiles.map((p: AccountProfile) => ({ source: 'account', ...p }));
+		} catch (e) {
+			showFeedback('error', e instanceof Error ? e.message : 'Profile nicht erreichbar');
+		} finally {
+			accountLoading = false;
+		}
 	}
 
 	function openDialog() {
-		loadProfiles();
 		isDialogOpen = true;
 		newProfileName = '';
 		feedback = null;
+		refresh();
 	}
 
 	/** Runs when the native dialog has closed (Escape, backdrop, close()). */
 	function closeDialog() {
 		isDialogOpen = false;
 		feedback = null;
+		renaming = null;
 	}
 
 	function requestClose() {
@@ -46,100 +100,134 @@
 		if (dialogEl && e.target === dialogEl) dialogEl.close();
 	}
 
-	function saveProfile() {
-		if (!newProfileName.trim()) {
-			feedback = { type: 'error', message: 'Bitte einen Namen eingeben' };
+	async function saveProfile() {
+		const name = newProfileName.trim();
+		if (!name) {
+			showFeedback('error', 'Bitte einen Namen eingeben');
 			return;
 		}
-
-		// Check if name already exists
-		const existingIndex = profiles.findIndex((p) => p.name === newProfileName.trim());
-		if (existingIndex >= 0) {
-			// Update existing
-			profiles[existingIndex] = {
-				name: newProfileName.trim(),
-				savedAt: new Date().toISOString(),
-				...getCurrentState()
-			};
-		} else {
-			// Add new
-			profiles = [
-				{
-					name: newProfileName.trim(),
-					savedAt: new Date().toISOString(),
-					...getCurrentState()
-				},
-				...profiles
-			];
-		}
-
-		saveProfiles();
-		newProfileName = '';
-		feedback = { type: 'success', message: 'Profil gespeichert' };
-		setTimeout(() => {
-			feedback = null;
-		}, 2000);
-	}
-
-	async function loadProfile(profile: SavedProfile) {
-		await applyProfile(profile);
-
-		feedback = { type: 'success', message: `Profil "${profile.name}" geladen` };
-		setTimeout(() => {
-			feedback = null;
-			requestClose();
-		}, 1500);
-	}
-
-	function deleteProfile(profile: SavedProfile) {
-		if (confirm(`Profil "${profile.name}" wirklich löschen?`)) {
-			profiles = profiles.filter((p) => p.name !== profile.name);
-			saveProfiles();
-			feedback = { type: 'success', message: 'Profil gelöscht' };
-			setTimeout(() => {
-				feedback = null;
-			}, 2000);
+		busy = true;
+		try {
+			if ($isLoggedIn) {
+				const result = await accountProfiles.save(configId(), name, getCurrentState());
+				showFeedback('success', result.message);
+			} else {
+				const profile: SavedProfile = { name, savedAt: new Date().toISOString(), ...getCurrentState() };
+				const others = loadStoredProfiles().filter(
+					(p) => !(p.name === name && (p.configId || 'default') === configId())
+				);
+				persistProfiles([profile, ...others]);
+				showFeedback('success', 'Profil gespeichert');
+			}
+			newProfileName = '';
+			await refresh();
+		} catch (e) {
+			showFeedback('error', e instanceof Error ? e.message : 'Speichern fehlgeschlagen');
+		} finally {
+			busy = false;
 		}
 	}
 
-	function startRename(profile: SavedProfile) {
-		renamingProfile = profile.name;
-		renameValue = profile.name;
+	async function loadProfile(entry: Entry) {
+		busy = true;
+		try {
+			let profile = entry.profile;
+			let notConverted: string[] = [];
+			if (entry.source === 'account') {
+				const result = await accountProfiles.load(entry.id!);
+				profile = result.profile;
+				notConverted = result.notConverted;
+			}
+			await applyProfile(profile!);
+			if (notConverted.length) {
+				// Stays open: the user should read what the old client had in addition
+				showFeedback(
+					'success',
+					`Profil „${entry.name}“ aus dem alten Kartenclient geladen. Nicht übernommen: ${notConverted.join('; ')}`
+				);
+				return;
+			}
+			showFeedback('success', `Profil „${entry.name}“ geladen`);
+			setTimeout(requestClose, 1200);
+		} catch (e) {
+			showFeedback('error', e instanceof Error ? e.message : 'Laden fehlgeschlagen');
+		} finally {
+			busy = false;
+		}
 	}
 
-	function confirmRename(oldName: string) {
-		if (!renameValue.trim()) {
-			feedback = { type: 'error', message: 'Bitte einen Namen eingeben' };
+	async function deleteProfile(entry: Entry) {
+		if (!confirm(`Profil „${entry.name}“ wirklich löschen?`)) return;
+		try {
+			if (entry.source === 'account') {
+				const result = await accountProfiles.remove(entry.id!);
+				showFeedback('success', result.message);
+			} else {
+				removeBrowserProfile(entry.name, configId());
+				showFeedback('success', 'Profil gelöscht');
+			}
+			await refresh();
+		} catch (e) {
+			showFeedback('error', e instanceof Error ? e.message : 'Löschen fehlgeschlagen');
+		}
+	}
+
+	async function toggleDefault(entry: Entry) {
+		try {
+			const result = await accountProfiles.setDefault(configId(), entry.isDefault ? null : entry.id!);
+			showFeedback('success', result.message);
+			await refresh();
+		} catch (e) {
+			showFeedback('error', e instanceof Error ? e.message : 'Fehlgeschlagen');
+		}
+	}
+
+	function startRename(entry: Entry) {
+		renaming = entry;
+		renameValue = entry.name;
+	}
+
+	async function confirmRename() {
+		const entry = renaming;
+		const name = renameValue.trim();
+		if (!entry) return;
+		if (!name) {
+			showFeedback('error', 'Bitte einen Namen eingeben');
 			return;
 		}
-
-		// Check if new name conflicts with existing (except current)
-		const conflict = profiles.find((p) => p.name === renameValue.trim() && p.name !== oldName);
-		if (conflict) {
-			feedback = { type: 'error', message: 'Dieser Name existiert bereits' };
-			return;
+		try {
+			if (entry.source === 'account') {
+				const result = await accountProfiles.rename(entry.id!, name);
+				showFeedback('success', result.message);
+			} else {
+				const profiles = loadStoredProfiles();
+				const sameProject = (p: SavedProfile) => (p.configId || 'default') === configId();
+				if (profiles.some((p) => p.name === name && p.name !== entry.name && sameProject(p))) {
+					showFeedback('error', 'Dieser Name existiert bereits');
+					return;
+				}
+				persistProfiles(profiles.map((p) => (p.name === entry.name && sameProject(p) ? { ...p, name } : p)));
+				showFeedback('success', 'Profil umbenannt');
+			}
+			renaming = null;
+			await refresh();
+		} catch (e) {
+			showFeedback('error', e instanceof Error ? e.message : 'Umbenennen fehlgeschlagen');
 		}
-
-		const index = profiles.findIndex((p) => p.name === oldName);
-		if (index >= 0) {
-			profiles[index] = { ...profiles[index], name: renameValue.trim() };
-			saveProfiles();
-			feedback = { type: 'success', message: 'Profil umbenannt' };
-			setTimeout(() => {
-				feedback = null;
-			}, 2000);
-		}
-
-		renamingProfile = null;
-		renameValue = '';
 	}
 
 	function cancelRename() {
-		renamingProfile = null;
+		renaming = null;
 		renameValue = '';
 	}
 
-	function formatDate(isoString: string): string {
+	function moveToAccount() {
+		requestClose();
+		migrationRequested.set(true);
+	}
+
+	function formatDate(isoString: string | null): string {
+		if (!isoString) return '';
 		const date = new Date(isoString);
 		return date.toLocaleDateString('de-DE', {
 			day: '2-digit',
@@ -150,6 +238,9 @@
 		});
 	}
 
+	const isRenaming = (entry: Entry) =>
+		renaming?.source === entry.source && renaming?.name === entry.name;
+
 	// showModal() gives focus trapping, Escape handling and an inert background.
 	$effect(() => {
 		if (dialogEl && !dialogEl.open) dialogEl.showModal();
@@ -157,9 +248,95 @@
 
 	// Focus the rename field once it is in the DOM (avoids the autofocus attribute).
 	$effect(() => {
-		if (renamingProfile && renameInput) renameInput.select();
+		if (renaming && renameInput) renameInput.select();
 	});
 </script>
+
+{#snippet profileList(entries: Entry[])}
+	<ul class="profiles-list">
+		{#each entries as entry (entry.source + entry.name)}
+			<li class="profile-item" class:renaming={isRenaming(entry)}>
+				{#if isRenaming(entry)}
+					<div class="rename-form">
+						<input
+							type="text"
+							bind:value={renameValue}
+							bind:this={renameInput}
+							aria-label={`Neuer Name für Profil „${entry.name}“`}
+							onkeydown={(e) => {
+								if (e.key === 'Enter') confirmRename();
+								if (e.key === 'Escape') cancelRename();
+							}}
+						/>
+						<button class="action-btn confirm-btn" onclick={confirmRename} title="Bestätigen" aria-label="Umbenennung bestätigen">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<polyline points="20 6 9 17 4 12"></polyline>
+							</svg>
+						</button>
+						<button class="action-btn cancel-btn" onclick={cancelRename} title="Abbrechen" aria-label="Umbenennung abbrechen">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<line x1="18" y1="6" x2="6" y2="18"></line>
+								<line x1="6" y1="6" x2="18" y2="18"></line>
+							</svg>
+						</button>
+					</div>
+				{:else}
+					<button
+						class="profile-load"
+						onclick={() => loadProfile(entry)}
+						disabled={busy}
+						title="Klicken zum Laden"
+						aria-label={`Profil „${entry.name}“ laden`}
+					>
+						<span class="profile-name">{entry.name}</span>
+						<span class="profile-date">
+							{#if entry.legacy}aus dem alten Kartenclient{:else}{formatDate(entry.savedAt)}{/if}
+						</span>
+					</button>
+					<div class="profile-actions">
+						{#if entry.source === 'account' && defaultAvailable}
+							<button
+								class="action-btn default-btn"
+								class:is-default={entry.isDefault}
+								onclick={() => toggleDefault(entry)}
+								title={entry.isDefault ? 'Standardprofil – beim Öffnen des Projekts geladen. Klicken zum Aufheben' : 'Als Standard: beim Öffnen des Projekts laden'}
+								aria-label={entry.isDefault ? `„${entry.name}“ nicht mehr als Standard` : `„${entry.name}“ als Standard`}
+								aria-pressed={entry.isDefault}
+							>
+								<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill={entry.isDefault ? 'currentColor' : 'none'}>
+									<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+								</svg>
+							</button>
+						{/if}
+						<button
+							class="action-btn rename-btn"
+							onclick={() => startRename(entry)}
+							title="Umbenennen"
+							aria-label={`Profil „${entry.name}“ umbenennen`}
+						>
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+								<path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+							</svg>
+						</button>
+						<button
+							class="action-btn delete-btn"
+							onclick={() => deleteProfile(entry)}
+							title="Löschen"
+							aria-label={`Profil „${entry.name}“ löschen`}
+						>
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<path d="M3 6h18"></path>
+								<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
+								<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
+							</svg>
+						</button>
+					</div>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+{/snippet}
 
 <div class="settings-control" data-tour="save-settings">
 	<button
@@ -210,7 +387,7 @@
 						bind:value={newProfileName}
 						onkeydown={(e) => e.key === 'Enter' && saveProfile()}
 					/>
-					<button class="save-btn" onclick={saveProfile}>
+					<button class="save-btn" onclick={saveProfile} disabled={busy}>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 							<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
 							<polyline points="17 21 17 13 7 13 7 21"></polyline>
@@ -220,93 +397,40 @@
 					</button>
 				</div>
 				<p class="hint">
-					Speichert: Kartenposition, Zoom, aktive Hintergrundkarte, sichtbare Layer, Transparenz, Layerreihenfolge und Zeichnungen
+					Wird {$isLoggedIn ? 'in Ihrem Konto' : 'in diesem Browser'} gespeichert: Kartenposition, Zoom,
+					Hintergrundkarte, sichtbare Layer, Transparenz, Layerreihenfolge, aufgeklappte Gruppen,
+					Seitenleiste, Druckeinstellungen und Zeichnungen
 				</p>
 			</div>
 
-			<div class="profiles-section">
-				<h3>Gespeicherte Profile</h3>
-				{#if profiles.length === 0}
-					<p class="no-profiles">Keine Profile gespeichert</p>
-				{:else}
-					<ul class="profiles-list">
-						{#each profiles as profile}
-							<li class="profile-item" class:renaming={renamingProfile === profile.name}>
-								{#if renamingProfile === profile.name}
-									<div class="rename-form">
-										<input
-											type="text"
-											bind:value={renameValue}
-											bind:this={renameInput}
-											aria-label={`Neuer Name für Profil "${profile.name}"`}
-											onkeydown={(e) => {
-												if (e.key === 'Enter') confirmRename(profile.name);
-												if (e.key === 'Escape') cancelRename();
-											}}
-										/>
-										<button
-											class="action-btn confirm-btn"
-											onclick={() => confirmRename(profile.name)}
-											title="Bestätigen"
-											aria-label="Umbenennung bestätigen"
-										>
-											<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-												<polyline points="20 6 9 17 4 12"></polyline>
-											</svg>
-										</button>
-										<button
-											class="action-btn cancel-btn"
-											onclick={cancelRename}
-											title="Abbrechen"
-											aria-label="Umbenennung abbrechen"
-										>
-											<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-												<line x1="18" y1="6" x2="6" y2="18"></line>
-												<line x1="6" y1="6" x2="18" y2="18"></line>
-											</svg>
-										</button>
-									</div>
-								{:else}
-									<button
-										class="profile-load"
-										onclick={() => loadProfile(profile)}
-										title="Klicken zum Laden"
-										aria-label={`Profil "${profile.name}" laden`}
-									>
-										<span class="profile-name">{profile.name}</span>
-										<span class="profile-date">{formatDate(profile.savedAt)}</span>
-									</button>
-									<div class="profile-actions">
-										<button
-											class="action-btn rename-btn"
-											onclick={() => startRename(profile)}
-											title="Umbenennen"
-											aria-label={`Profil "${profile.name}" umbenennen`}
-										>
-											<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-												<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-												<path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-											</svg>
-										</button>
-										<button
-											class="action-btn delete-btn"
-											onclick={() => deleteProfile(profile)}
-											title="Löschen"
-											aria-label={`Profil "${profile.name}" löschen`}
-										>
-											<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-												<path d="M3 6h18"></path>
-												<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
-												<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
-											</svg>
-										</button>
-									</div>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</div>
+			{#if $isLoggedIn}
+				<div class="profiles-section">
+					<h3>In Ihrem Konto</h3>
+					{#if accountLoading && accountEntries.length === 0}
+						<p class="no-profiles">Wird geladen…</p>
+					{:else if accountEntries.length === 0}
+						<p class="no-profiles">Keine Profile gespeichert</p>
+					{:else}
+						{@render profileList(accountEntries)}
+					{/if}
+				</div>
+			{/if}
+
+			{#if !$isLoggedIn || browserEntries.length > 0}
+				<div class="profiles-section">
+					<div class="section-head">
+						<h3>In diesem Browser</h3>
+						{#if $isLoggedIn}
+							<button class="link-btn" onclick={moveToAccount}>Ins Konto übernehmen…</button>
+						{/if}
+					</div>
+					{#if browserEntries.length === 0}
+						<p class="no-profiles">Keine Profile gespeichert</p>
+					{:else}
+						{@render profileList(browserEntries)}
+					{/if}
+				</div>
+			{/if}
 		</div>
 	</dialog>
 {/if}
@@ -422,12 +546,36 @@
 		margin-bottom: 24px;
 	}
 
+	.profiles-section:last-child {
+		margin-bottom: 0;
+	}
+
 	.save-section h3,
 	.profiles-section h3 {
 		margin: 0 0 12px;
 		font-size: 14px;
 		font-weight: 600;
 		color: #333;
+	}
+
+	.section-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+	}
+
+	.link-btn {
+		background: none;
+		border: none;
+		padding: 0;
+		font: inherit;
+		font-size: 12px;
+		color: #1976d2;
+		cursor: pointer;
+	}
+
+	.link-btn:hover {
+		text-decoration: underline;
 	}
 
 	.save-form {
@@ -465,6 +613,11 @@
 
 	.save-btn:hover {
 		background: #c00018;
+	}
+
+	.save-btn:disabled {
+		opacity: 0.6;
+		cursor: wait;
 	}
 
 	.save-btn svg {
@@ -570,6 +723,17 @@
 	.action-btn svg {
 		width: 16px;
 		height: 16px;
+	}
+
+	.default-btn.is-default {
+		color: #e0a800;
+		border-color: #e0a800;
+	}
+
+	.default-btn:hover {
+		background: #e0a800;
+		border-color: #e0a800;
+		color: white;
 	}
 
 	.rename-btn:hover {

@@ -522,6 +522,13 @@ function createLayerStore() {
 
 export const layerStore = createLayerStore();
 
+/**
+ * Which overlay groups a loaded profile shows expanded. A group's own
+ * `collapsed` flag is only read when its LayerGroup is created; this lets a
+ * profile reach groups already on the map, and groups it adds afterwards.
+ */
+export const groupExpansion = writable<Set<string> | null>(null);
+
 // Derived stores for convenient access
 export const backgroundLayers = derived(layerStore, ($layers) => $layers.backgroundLayers);
 export const overlayGroups = derived(layerStore, ($layers) => $layers.overlayGroups);

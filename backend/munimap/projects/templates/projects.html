@@ -31,6 +31,9 @@
   <symbol id="i-chevron-right" viewBox="0 0 16 16">
     <path d="M5.5 2.5L11 8l-5.5 5.5-1.4-1.4L8.2 8 4.1 3.9l1.4-1.4z"/>
   </symbol>
+  <symbol id="i-star" viewBox="0 0 16 16">
+    <path d="M8 1l2.1 4.5 4.9.6-3.6 3.4.9 4.9L8 12l-4.3 2.4.9-4.9L1 6.1l4.9-.6L8 1z"/>
+  </symbol>
 </svg>
 
 <nav class="page-navbar">
@@ -58,7 +61,7 @@
   {% endif %}
   {% if projects %}
     {% for project in projects %}
-    <div class="project-panel" data-project="{{ project.name }}">
+    <div class="project-panel" data-project="{{ project.name }}" data-account-count="{{ project.profiles|length }}">
       <div class="panel-heading">
         <h3>
           <button type="button" class="panel-toggle" aria-expanded="false">
@@ -81,8 +84,42 @@
         </button>
       </div>
       <div class="panel-body">
-        <ul class="profile-list"></ul>
-        <p class="no-profiles hidden">Keine gespeicherten Profile für dieses Projekt.</p>
+        <h4 class="profile-source">In Ihrem Konto</h4>
+        {% if project.profiles %}
+        <ul class="profile-list account-list">
+          {% for p in project.profiles %}
+          <li data-id="{{ p.id }}" data-name="{{ p.name }}">
+            {% if project.protected %}
+            <button type="button" class="star-btn{% if p.isDefault %} is-default{% endif %}" data-action="default"
+                    aria-pressed="{{ 'true' if p.isDefault else 'false' }}"
+                    title="{{ 'Standardprofil – beim Öffnen des Projekts geladen. Klicken zum Aufheben' if p.isDefault else 'Als Standard: beim Öffnen des Projekts laden' }}">
+              <svg class="icon"><use href="#i-star"/></svg>
+            </button>
+            {% endif %}
+            <span class="profile-name">{{ p.name }}</span>
+            <span class="profile-date" {% if p.savedAt %}data-date="{{ p.savedAt }}"{% endif %}>
+              {% if p.legacy %}aus dem alten Kartenclient{% endif %}
+            </span>
+            <span>
+              <a class="btn btn-success btn-xs" href="/app/{{ project.name }}/?profile={{ p.name|urlencode }}">
+                <svg class="icon"><use href="#i-marker"/></svg> Öffnen</a>
+              <a class="btn btn-default btn-xs" href="/api/v1/settings/{{ p.id }}/export" download>
+                <svg class="icon"><use href="#i-download"/></svg> Exportieren</a>
+              <button type="button" class="btn btn-danger btn-xs" data-action="delete">
+                <svg class="icon"><use href="#i-trash"/></svg> Löschen</button>
+            </span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="no-profiles">Keine Profile im Konto.</p>
+        {% endif %}
+
+        <div class="browser-part hidden">
+          <h4 class="profile-source">In diesem Browser</h4>
+          <ul class="profile-list browser-list"></ul>
+          <p class="text-muted small">Beim nächsten Öffnen der Karte können Sie sie ins Konto übernehmen.</p>
+        </div>
       </div>
     </div>
     {% endfor %}
@@ -99,7 +136,10 @@
         </h3>
       </div>
       <div class="panel-body">
-        <ul class="profile-list"></ul>
+        <div class="browser-part">
+          <h4 class="profile-source">In diesem Browser</h4>
+          <ul class="profile-list browser-list"></ul>
+        </div>
       </div>
     </div>
   {% else %}
@@ -112,177 +152,6 @@
 </div>
 
 <script src="{{ url_for('admin.static', filename='session.js') }}"></script>
-<script>
-// Profiles are saved by the map app in localStorage (see src/lib/profiles.ts).
-// This page can read them because it is served from the same origin
-// (in dev via the Vite proxy at :5173/projects, in prod via nginx).
-var STORAGE_KEY = 'olkd_map_profiles';
-var importInput = document.getElementById('import-input');
-var importTargetProject = null;
-
-function loadProfiles() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-  } catch (e) {
-    return [];
-  }
-}
-
-function saveProfiles(profiles) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles));
-}
-
-function escHtml(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-function formatDate(iso) {
-  var d = new Date(iso);
-  if (isNaN(d)) return '';
-  return d.toLocaleDateString('de-DE', {
-    day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit'
-  });
-}
-
-function render() {
-  var profiles = loadProfiles();
-  var panels = document.querySelectorAll('.project-panel');
-  var knownProjects = [];
-  panels.forEach(function(panel) {
-    if (panel.dataset.project) knownProjects.push(panel.dataset.project);
-  });
-
-  panels.forEach(function(panel) {
-    var project = panel.dataset.project;
-    var list = panel.querySelector('.profile-list');
-    var empty = panel.querySelector('.no-profiles');
-    list.innerHTML = '';
-
-    var mine = profiles.filter(function(p) {
-      // Old profiles have no configId and are treated as belonging to 'default'.
-      var owner = p.configId || 'default';
-      if (project) return owner === project;
-      // Orphan panel: profiles whose project no longer exists
-      return knownProjects.indexOf(owner) === -1;
-    });
-
-    if (panel.id === 'orphan-panel') {
-      panel.classList.toggle('hidden', mine.length === 0);
-    }
-    if (empty) empty.classList.toggle('hidden', mine.length > 0);
-
-    var count = panel.querySelector('.profile-count');
-    if (count) {
-      count.textContent = mine.length === 1 ? '1 Profil' : mine.length + ' Profile';
-    }
-
-    mine.forEach(function(profile) {
-      var li = document.createElement('li');
-      var openUrl = '/app/' + encodeURIComponent(profile.configId || 'default') +
-                    '/?profile=' + encodeURIComponent(profile.name);
-      li.innerHTML =
-        '<span class="profile-name">' + escHtml(profile.name) + '</span>' +
-        '<span class="profile-date">' + escHtml(formatDate(profile.savedAt)) + '</span>' +
-        '<span>' +
-          '<a class="btn btn-success btn-xs" href="' + openUrl + '">' +
-            '<svg class="icon"><use href="#i-marker"/></svg> Öffnen</a>' +
-          '<button type="button" class="btn btn-default btn-xs export-profile">' +
-            '<svg class="icon"><use href="#i-download"/></svg> Exportieren</button>' +
-          '<button type="button" class="btn btn-danger btn-xs delete-profile">' +
-            '<svg class="icon"><use href="#i-trash"/></svg> Löschen</button>' +
-        '</span>';
-      li.querySelector('.export-profile').addEventListener('click', function() {
-        exportProfile(profile);
-      });
-      li.querySelector('.delete-profile').addEventListener('click', function() {
-        deleteProfile(profile.name);
-      });
-      list.appendChild(li);
-    });
-  });
-}
-
-function exportProfile(profile) {
-  var blob = new Blob([JSON.stringify(profile, null, 2)], { type: 'application/json' });
-  var a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'profil-' + profile.name.replace(/[^\w\-]+/g, '_') + '.json';
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
-function deleteProfile(name) {
-  if (!confirm('Profil "' + name + '" wirklich löschen?')) return;
-  saveProfiles(loadProfiles().filter(function(p) { return p.name !== name; }));
-  render();
-}
-
-// Profile lists start collapsed; each heading toggles its own panel.
-document.querySelectorAll('.panel-toggle').forEach(function(toggle) {
-  var panel = toggle.closest('.project-panel');
-  panel.classList.add('collapsed');
-  toggle.addEventListener('click', function() {
-    var collapsed = panel.classList.toggle('collapsed');
-    toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-  });
-});
-
-document.querySelectorAll('.import-btn').forEach(function(btn) {
-  btn.addEventListener('click', function() {
-    importTargetProject = btn.closest('.project-panel').dataset.project;
-    importInput.value = '';
-    importInput.click();
-  });
-});
-
-importInput.addEventListener('change', function() {
-  var file = importInput.files[0];
-  if (!file) return;
-  var reader = new FileReader();
-  reader.onload = function() {
-    var imported;
-    try {
-      imported = JSON.parse(reader.result);
-    } catch (e) {
-      alert('Ungültige Datei: kein JSON.');
-      return;
-    }
-    var list = Array.isArray(imported) ? imported : [imported];
-    var profiles = loadProfiles();
-    var count = 0;
-
-    for (var i = 0; i < list.length; i++) {
-      var p = list[i];
-      // The map state lives under `map`, shaped like the URL's — see
-      // src/lib/mapState.ts
-      if (!p || typeof p.name !== 'string' || !p.map ||
-          !Array.isArray(p.map.center) || typeof p.map.zoom !== 'number' ||
-          !Array.isArray(p.map.groups)) {
-        alert('Ungültige Datei: kein Kartenprofil.');
-        return;
-      }
-      p.configId = importTargetProject;
-
-      var existing = profiles.findIndex(function(q) { return q.name === p.name; });
-      if (existing >= 0) {
-        if (!confirm('Profil "' + p.name + '" existiert bereits. Überschreiben?')) continue;
-        profiles[existing] = p;
-      } else {
-        profiles.unshift(p);
-      }
-      count++;
-    }
-
-    if (count > 0) {
-      saveProfiles(profiles);
-      render();
-    }
-  };
-  reader.readAsText(file);
-});
-
-render();
-</script>
+<script src="{{ url_for('admin.static', filename='projects.js') }}"></script>
 </body>
 </html>

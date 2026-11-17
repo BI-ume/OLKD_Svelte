@@ -9,6 +9,7 @@ export { default as ContextMenu } from './ContextMenu.svelte';
 export { default as GotoButton } from './GotoButton.svelte';
 export { default as MeasureButton } from './MeasureButton.svelte';
 export { default as SaveSettings } from './SaveSettings.svelte';
+export { default as ProfileMigration } from './ProfileMigration.svelte';
 export { default as SearchBox } from './SearchBox.svelte';
 export { default as PrintPreview } from './PrintPreview.svelte';
 export { default as DrawLayer } from './DrawLayer.svelte';

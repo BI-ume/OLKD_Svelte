@@ -396,6 +396,24 @@ label { display: inline-block; margin-bottom: 5px; font-weight: 700; }
 .profile-list .profile-name { font-weight: 500; }
 .profile-list .profile-date { color: var(--color-text-muted); font-size: 12px; flex: 1; }
 .profile-list .btn + .btn { margin-left: 4px; }
+.profile-source {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--color-text-muted);
+}
+.browser-part { margin-top: 12px; }
+.star-btn {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  cursor: pointer;
+  color: var(--color-border);
+  font-size: 16px;
+}
+.star-btn:hover, .star-btn.is-default { color: #e0a800; }
 
 .no-profiles {
   color: var(--color-text-muted);

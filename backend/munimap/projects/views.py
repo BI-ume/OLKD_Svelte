@@ -1,10 +1,13 @@
+import json
 from urllib.parse import urlparse
 
 from flask import Blueprint, current_app, redirect, render_template, request, url_for
 from flask_login import current_user
 
+from munimap.access import project_allowed
 from munimap.admin.views import _list_yamls
-from munimap.model import EmailVerification, ProtectedProject
+from munimap.model import EmailVerification, ProjectDefaultSettings, ProtectedProject
+from munimap.settings.convert import is_svelte_format
 
 projects_bp = Blueprint('projects', __name__, template_folder='templates')
 
@@ -71,14 +74,41 @@ def projects():
         return render_template('login.html', heading='Anmeldung')
 
     config_names = [f[:-5] for f in _list_yamls(current_app.config['APP_CONFIG_DIR'])]
+    protected = {p.name for p in ProtectedProject.query.all()}
+    profiles = _account_profiles()
     if current_user.is_admin:
-        protected = {p.name for p in ProtectedProject.query.all()}
-        projects = [{'name': n, 'protected': n in protected} for n in config_names]
+        names = config_names
     else:
-        # Projects without a config file cannot be opened, so they are left out
+        # Projects without a config file cannot be opened, so they are left out.
+        # Public projects show up where the user has saved profiles.
         mine = {p.name for p in current_user.projects}
-        projects = [{'name': n, 'protected': True} for n in config_names if n in mine]
+        names = [n for n in config_names
+                 if n in mine or (n in profiles and project_allowed(n))]
+    projects = [{'name': n, 'protected': n in protected, 'profiles': profiles.get(n, [])}
+                for n in names]
 
     # After a password recovery, password.js comes here with ?passwort=neu
     password_reset = request.args.get('passwort') == 'neu'
     return render_template('projects.html', projects=projects, password_reset=password_reset)
+
+
+def _account_profiles():
+    """The user's saved settings per project, newest first where the date is known."""
+    default_ids = {d.mm_project_settings_id for d in ProjectDefaultSettings.by_user(current_user)}
+    by_project = {}
+    for record in current_user.project_settings:
+        try:
+            data = json.loads(record.settings or '{}')
+        except ValueError:
+            data = {}
+        svelte = is_svelte_format(data)
+        by_project.setdefault(record.project, []).append({
+            'id': record.id,
+            'name': record.name,
+            'savedAt': data.get('savedAt') if svelte else None,
+            'legacy': not svelte,
+            'isDefault': record.id in default_ids,
+        })
+    for entries in by_project.values():
+        entries.sort(key=lambda p: (p['savedAt'] or '', p['name']), reverse=True)
+    return by_project

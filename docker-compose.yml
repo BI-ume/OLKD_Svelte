@@ -51,5 +51,26 @@ services:
       backend:
         condition: service_healthy
 
+  # ALKIS database in the norGIS ALKIS-Import schema, built from NRW open data
+  # (no owners) by alkis-dev/import.sh. Not started by a plain `docker compose up`:
+  # `docker compose up -d alkis-db`. `docker compose down -v` deletes the import.
+  alkis-db:
+    image: postgis/postgis:18-3.6-alpine
+    profiles: ["alkis"]
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      - POSTGRES_DB=alkis
+      - POSTGRES_USER=alkis
+      - POSTGRES_PASSWORD=alkis
+    volumes:
+      - alkis-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alkis -d alkis"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
 volumes:
   user-db:
+  alkis-db:

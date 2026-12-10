@@ -2,6 +2,9 @@
 node_modules
 backend/.venv
 
+# ALKIS dev database tooling and its downloads
+alkis-dev
+
 # Build output
 build
 .svelte-kit

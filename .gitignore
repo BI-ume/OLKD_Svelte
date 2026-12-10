@@ -33,6 +33,7 @@ venv/
 ENV/
 *.egg-info/
 backend/data/
+alkis-dev/work/
 backend/configs/layers_conf/.admin_reload
 
 # IDE

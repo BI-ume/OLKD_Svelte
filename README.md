@@ -278,6 +278,6 @@ server.
 ## Tech Stack
 
 - **Frontend**: SvelteKit 2, Svelte 5, TypeScript, OpenLayers 10
-- **Backend**: Flask, Python 3.12, Flask-SQLAlchemy, Flask-Login, Alembic
+- **Backend**: Flask, Python 3.14, Flask-SQLAlchemy, Flask-Login, Alembic, psycopg 3
 - **Production**: nginx, gunicorn
 - **Containerization**: Docker, Docker Compose

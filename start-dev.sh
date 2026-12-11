@@ -50,6 +50,8 @@ if [ -z "$DATABASE_URL" ]; then
     echo "${YELLOW}Updating local SQLite user database...${NC}"
     alembic upgrade head
 fi
+# ALKIS dev database (docker compose up -d alkis-db; alkis-dev/import.sh)
+export ALKIS_DATABASE_URL="${ALKIS_DATABASE_URL-postgresql://alkis:alkis@localhost:5433/alkis}"
 FLASK_APP=munimap.app:create_app FLASK_ENV=development python -m flask run --host=0.0.0.0 --port=8080 &
 FLASK_PID=$!
 cd ..

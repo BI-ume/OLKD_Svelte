@@ -20,6 +20,8 @@ import munimap.admin.protection  # noqa: F401 — registers the layer/project pr
 from munimap.auth.views import auth_bp
 from munimap.projects.views import projects_bp
 from munimap.settings.views import settings_bp
+from munimap.alkis import configure_alkis
+from munimap.alkis.views import alkis_bp
 from munimap.cli import register_cli
 from munimap.site_info import SITE_INFO
 from munimap.csrf import csrf_token
@@ -179,6 +181,7 @@ def create_app(config_path=None):
     app.register_blueprint(auth_bp)
     app.register_blueprint(projects_bp)
     app.register_blueprint(settings_bp)
+    app.register_blueprint(alkis_bp)
 
     # Configuration
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -211,6 +214,7 @@ def create_app(config_path=None):
     app.config['SQLALCHEMY_DATABASE_URI'] = database_uri()
     db.init_app(app)
     _configure_auth(app)
+    configure_alkis(app)
     register_cli(app)
     _warn_if_no_admin(app)
 

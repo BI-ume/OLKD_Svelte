@@ -110,6 +110,22 @@ class MBUser(db.Model, UserMixin):
         return current_app.config['ADMIN_GROUP'] in self.groups_list
 
     @property
+    def alkis_rights(self):
+        """ALKIS rights by group, as in the AngularJS app; admins get no extra rights.
+
+        owner: owner data; official: owner data and the official products;
+        legitimation: has to state a legitimate interest with every lookup.
+        """
+        groups = set(self.groups_list)
+        config = current_app.config
+        official = config['ALKIS_WITH_OWNER_OFFICIAL'] in groups
+        return {
+            'owner': official or config['ALKIS_WITH_OWNER_GROUP'] in groups,
+            'official': official,
+            'legitimation': config['ALKIS_LEGITIMATION_GROUP'] in groups,
+        }
+
+    @property
     def valid_to(self):
         if self.mb_user_valid_to:
             return self.mb_user_valid_to.strftime("%d.%m.%Y")
@@ -202,7 +218,8 @@ class MBUser(db.Model, UserMixin):
             firstname=self.mb_user_firstname,
             lastname=self.mb_user_lastname,
             groups=self.groups_list,
-            isAdmin=self.is_admin
+            isAdmin=self.is_admin,
+            alkis=self.alkis_rights
         )
 
 

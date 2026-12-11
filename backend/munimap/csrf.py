@@ -33,9 +33,12 @@ def rotate_csrf_token():
     return token
 
 
-def check_csrf():
-    """For before_request hooks: an error response if a write lacks a valid token."""
-    if request.method in _SAFE_METHODS:
+def check_csrf(include_reads=False):
+    """For before_request hooks: an error response if a write lacks a valid token.
+
+    `include_reads`: reads need the token too, for reads with side effects.
+    """
+    if request.method in _SAFE_METHODS and not include_reads:
         return None
     expected = session.get(_SESSION_KEY)
     sent = request.headers.get(HEADER, '')

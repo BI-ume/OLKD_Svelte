@@ -1,9 +1,9 @@
-import datetime
 import logging
 
 from flask import Blueprint, current_app, jsonify, render_template, request
 from flask_login import current_user, login_required, login_user, logout_user
 
+from munimap.auth.credentials import CredentialsRefused, check_credentials
 from munimap.csrf import check_csrf, csrf_token, rotate_csrf_token
 from munimap.extensions import db, login_manager
 from munimap.mail import send_mail
@@ -44,28 +44,12 @@ def require_csrf_token():
 @auth_bp.post('/login')
 def login():
     data = request.get_json()
-    user = MBUser.by_name(data.get('username', ''))
-
-    # Same order and outcome as the AngularJS app (munimap/views/user.py)
-    if not user:
-        return _error('Benutzername oder Passwort nicht korrekt', 401)
-    if not user.mb_user_active:
-        return _error('Benutzer nicht aktiv. Bitte kontaktieren Sie uns.', 403)
-    if user.mb_user_valid_to is not None and datetime.date.today() > user.mb_user_valid_to:
-        return _error('Benutzerkonto ist abgelaufen. Bitte kontaktieren Sie uns.', 403)
-    if user.mb_user_login_count >= current_app.config['MAX_INVALID_LOGIN_ATTEMPTS']:
-        # A successful password recovery resets the counter, so users with a
-        # mail address can unlock themselves.
-        return _error('Zu viele ungültige Versuche. Setzen Sie Ihr Passwort über „Passwort vergessen?“ '
-                      'zurück oder wenden Sie sich an uns.', 403)
-    if not user.check_password(data.get('password', '')):
-        user.mb_user_login_count += 1
-        db.session.commit()
-        return _error('Benutzername oder Passwort nicht korrekt', 401)
+    try:
+        user = check_credentials(data.get('username', ''), data.get('password', ''))
+    except CredentialsRefused as e:
+        return _error(e.message, e.status)
 
     login_user(user, remember=True)
-    user.mb_user_login_count = 0
-    db.session.commit()
     return jsonify({'user': user.to_session_dict(), 'csrfToken': rotate_csrf_token()})
 
 

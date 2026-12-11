@@ -47,12 +47,12 @@ async function apiFetch(url, opts) {
 
 // ── Section switching ─────────────────────────────────────────────────────
 // 'app' and 'layers' are the YAML editors below; the access sections are
-// rendered into #accounts-view by accounts.js (users, groups) and
-// protection.js (protected layers, projects).
+// rendered into #accounts-view by accounts.js (users, groups),
+// protection.js (protected layers, projects) and alkis_logs.js (ALKIS log).
 var accountsView = document.getElementById('accounts-view');
 
 function accessModule(section) {
-  return [Accounts, Protection].find(function(m) { return m.sections.indexOf(section) > -1; });
+  return [Accounts, Protection, AlkisLogs].find(function(m) { return m.sections.indexOf(section) > -1; });
 }
 
 function isAccountsSection(section) {

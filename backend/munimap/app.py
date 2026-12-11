@@ -17,6 +17,7 @@ from munimap.munimap_transport.views import transport_api
 from munimap.admin.views import admin_bp
 import munimap.admin.accounts  # noqa: F401 — registers the user/group routes on admin_bp
 import munimap.admin.protection  # noqa: F401 — registers the layer/project protection routes on admin_bp
+import munimap.admin.alkis_logs  # noqa: F401 — registers the ALKIS search log routes on admin_bp
 from munimap.auth.views import auth_bp
 from munimap.projects.views import projects_bp
 from munimap.settings.views import settings_bp

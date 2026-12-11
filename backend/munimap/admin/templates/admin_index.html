@@ -91,6 +91,12 @@
       <li data-section="protected-projects">
         <a href="#" onclick="return switchSection('protected-projects')">Projekte</a>
       </li>
+      {% if config.ALKIS_DATABASE_URL %}
+      <li class="nav-heading">ALKIS</li>
+      <li data-section="alkis-logs">
+        <a href="#" onclick="return switchSection('alkis-logs')">Protokoll</a>
+      </li>
+      {% endif %}
     </ul>
 
     <div class="sidebar-footer">
@@ -180,6 +186,7 @@
 <script src="{{ url_for('admin.static', filename='ui.js') }}"></script>
 <script src="{{ url_for('admin.static', filename='accounts.js') }}"></script>
 <script src="{{ url_for('admin.static', filename='protection.js') }}"></script>
+<script src="{{ url_for('admin.static', filename='alkis_logs.js') }}"></script>
 <script>loadSection('app');</script>
 </body>
 </html>

@@ -529,6 +529,18 @@ label { display: inline-block; margin-bottom: 5px; font-weight: 700; }
 .admin-dialog h4 { margin: 12px 0 6px; font-size: 15px; }
 .table-compact th, .table-compact td { padding: 4px 8px; }
 
+/* ── ALKIS log (alkis_logs.js) ── */
+.log-filter {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px;
+  margin-bottom: 15px;
+}
+.log-filter label, .log-filter .btn {margin-bottom: 5px;}
+.log-filter label { display: flex; flex-direction: column; gap: 3px; font-weight: normal; }
+.log-filter input[name="user"], .log-filter input[name="q"] { width: 180px; }
+.log-table td { vertical-align: top; font-size: 13px; }
+.log-table .nowrap { white-space: nowrap; }
+.log-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 20px; }
+
 /* ── Utilities ── */
 .text-muted { color: var(--color-text-muted); }
 .hidden { display: none !important; }

@@ -210,7 +210,9 @@ can work on the same user data.
 
 ### Database
 
-- `DATABASE_URL` selects the database (any SQLAlchemy URL, e.g. `postgresql://...`).
+- `DATABASE_URL` selects the database (any SQLAlchemy URL, e.g. `postgresql://...`; the
+  PostgreSQL driver is psycopg 3). A new PostgreSQL database needs the PostGIS extension
+  (`CREATE EXTENSION postgis`) before `alembic upgrade head`; an AngularJS database has it.
 - Without it, a local SQLite file `data/munimap.sqlite` is used, created and updated with
   `alembic upgrade head` on every start:
   - `docker compose up`: inside the Docker volume `user-db` (mounted at `/app/data`), so it

@@ -31,7 +31,8 @@ import {
 	type ParcelFeature,
 	type ParcelQuery
 } from '$lib/alkis/api';
-import { authStore } from './authStore';
+import { captureMap, printDocument } from '$lib/alkis/print';
+import { authStore, userName } from './authStore';
 import { componentsConfig } from './configStore';
 import { measureActive } from './measureStore';
 import { sidebarShowAlkis, SIDEBAR_WIDTH } from './sidebarStore';
@@ -47,6 +48,8 @@ interface AlkisState {
 	maxResults: number;
 	nachweis: Nachweis | null;
 	busy: boolean;
+	/** The print layout is being prepared or the print dialog is open */
+	printing: boolean;
 	error: string | null;
 }
 
@@ -57,6 +60,7 @@ const EMPTY: AlkisState = {
 	maxResults: 0,
 	nachweis: null,
 	busy: false,
+	printing: false,
 	error: null
 };
 
@@ -269,6 +273,26 @@ function createAlkisStore() {
 		},
 
 		openNachweis,
+
+		/** Prints the open Flurstücksnachweis with a map extract (module `pdf`). */
+		async printNachweis(): Promise<void> {
+			const state = get({ subscribe });
+			if (!state.nachweis || state.printing || !map) return;
+			update((s) => ({ ...s, printing: true, error: null }));
+			try {
+				const extent = selectedSource?.getExtent();
+				// Only the parcel itself, not the other results
+				const extract = extent && !isEmpty(extent) ? await captureMap(map, extent, [layers[0]]) : null;
+				await printDocument({
+					nachweis: state.nachweis,
+					extract,
+					user: get(userName),
+					aktenzeichen: state.rights?.legitimation ? get(alkisLegitimation).aktenzeichen.trim() : ''
+				});
+			} finally {
+				update((s) => ({ ...s, printing: false }));
+			}
+		},
 
 		/** Back from the Flurstücksnachweis to the result list. */
 		closeNachweis(): void {

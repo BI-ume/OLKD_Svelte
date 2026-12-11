@@ -75,6 +75,7 @@ components:
     alkis:
         simple: true     # click a parcel → Flurstücksnachweis
         selection: true  # searches: Flurstück, address, owner
+        pdf: true        # „Drucken / PDF“ of the open Flurstücksnachweis
 
 # URL sync configuration. modes: 
 # 'xyz' = position/zoom only

@@ -270,4 +270,17 @@
 	.anteil {
 		color: #666;
 	}
+
+	/* Printed Flurstücksnachweis (AlkisPrint.svelte): keep blocks together */
+	@media print {
+		.bestand,
+		tr,
+		li {
+			break-inside: avoid;
+		}
+
+		h3 {
+			break-after: avoid;
+		}
+	}
 </style>

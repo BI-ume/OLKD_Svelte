@@ -261,6 +261,8 @@ export interface AlkisModulesConfig {
 	simple?: boolean;
 	/** Searches: Flurstück, address, owner */
 	selection?: boolean;
+	/** „Drucken / PDF“ for the open Flurstücksnachweis, with a map extract */
+	pdf?: boolean;
 }
 
 export function alkisEnabled(alkis: AlkisModulesConfig | undefined): boolean {

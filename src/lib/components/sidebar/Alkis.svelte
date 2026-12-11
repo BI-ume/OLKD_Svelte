@@ -31,6 +31,7 @@
 
 	let clickMode = $derived($componentsConfig?.alkis?.simple === true);
 	let searches = $derived($componentsConfig?.alkis?.selection === true);
+	let printModule = $derived($componentsConfig?.alkis?.pdf === true);
 	let rights = $derived($alkisStore.rights);
 	let results = $derived($alkisStore.results);
 	let nachweis = $derived($alkisStore.nachweis);
@@ -173,6 +174,16 @@
 				<button class="link-btn" onclick={() => alkisStore.closeNachweis()}>
 					‹ {results && results.length > 0 ? 'Zurück zur Trefferliste' : 'Zurück zur Suche'}
 				</button>
+				{#if printModule}
+					<button
+						class="link-btn"
+						onclick={() => alkisStore.printNachweis()}
+						disabled={$alkisStore.printing}
+						title="Druckansicht öffnen; „Als PDF speichern“ im Druckdialog erzeugt eine PDF-Datei"
+					>
+						{$alkisStore.printing ? 'Wird vorbereitet …' : 'Drucken / PDF'}
+					</button>
+				{/if}
 			</div>
 			<AlkisNachweis {nachweis} />
 		{:else}

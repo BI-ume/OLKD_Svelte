@@ -3,7 +3,7 @@
 	import { get } from 'svelte/store';
 	import { mapStore, mapReady } from '$lib/stores/mapStore';
 	import { layerStore } from '$lib/stores/layerStore';
-	import { sidebarShowDraw, sidebarShowPrint } from "$lib/stores/sidebarStore";
+	import { sidebarShowDraw, sidebarShowPrint, sidebarShowAlkis } from "$lib/stores/sidebarStore";
 	import { measureActive } from '$lib/stores/measureStore';
 	import { drawStore } from '$lib/stores/drawStore';
 	import { catalogStore } from '$lib/stores/catalogStore';
@@ -113,9 +113,10 @@
 	}
 
 	async function handleClick(evt: MapBrowserEvent<PointerEvent>) {
-		// Don't fire when draw, print or measure is active
+		// Don't fire when draw, print, ALKIS (clicks select parcels) or measure is active
 		if (get(sidebarShowDraw)) return;
 		if (get(sidebarShowPrint)) return;
+		if (get(sidebarShowAlkis) && get(configStore).app?.components?.alkis?.simple) return;
 		if (get(measureActive)) return;
 
 		if (!map) return;

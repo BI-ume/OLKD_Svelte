@@ -71,6 +71,10 @@ components:
     print: true
     draw: true
     helpTour: true
+    # ALKIS panel, off unless a module is on; needs the ALKIS database (ALKIS_DATABASE_URL)
+    alkis:
+        simple: true     # click a parcel → Flurstücksnachweis
+        selection: true  # searches: Flurstück, address, owner
 
 # URL sync configuration. modes: 
 # 'xyz' = position/zoom only

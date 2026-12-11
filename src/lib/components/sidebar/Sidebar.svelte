@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { browser } from '$app/environment';
-	import { sidebarStore, sidebarIsOpen, sidebarShowCatalog, sidebarShowPrint, sidebarShowDraw } from '$lib/stores/sidebarStore';
+	import { sidebarStore, sidebarIsOpen, sidebarShowCatalog, sidebarShowPrint, sidebarShowDraw, sidebarShowAlkis } from '$lib/stores/sidebarStore';
 	import { configStore, componentsConfig, siteInfo } from '$lib/stores/configStore';
 	import { helpStore } from '$lib/stores/helpStore';
 	import { authStore, isLoggedIn, isAdmin, userName } from '$lib/stores/authStore';
@@ -12,15 +12,19 @@
 	import Catalog from './Catalog.svelte';
 	import Print from './Print.svelte';
 	import Draw from './Draw.svelte';
+	import Alkis from './Alkis.svelte';
+	import { alkisEnabled } from '$lib/layers/types';
 
 	let showSearch = $derived($componentsConfig?.search !== false);
 	let showBackgroundSelection = $derived($configStore.app?.components?.backgroundSelection !== false);
 	let showLegend = $derived($configStore.app?.components?.legend !== false);
 	let showPrintButton = $derived($configStore.app?.components?.print !== false);
 	let showDrawButton = $derived($configStore.app?.components?.draw !== false);
+	// Opt-in per project: needs the ALKIS database (ALKIS_DATABASE_URL)
+	let showAlkisButton = $derived(alkisEnabled($configStore.app?.components?.alkis));
 	let showHelp = $derived($configStore.app?.components?.helpTour !== false);
 	let showLogin = $derived($configStore.app?.app?.showLogin !== false);
-	let showSecondary = $derived($sidebarShowCatalog || $sidebarShowPrint || $sidebarShowDraw);
+	let showSecondary = $derived($sidebarShowCatalog || $sidebarShowPrint || $sidebarShowDraw || $sidebarShowAlkis);
 
 	// Header
 	let title = $derived($configStore.app?.app?.title ?? 'bielefeldGEOCLIENT');
@@ -112,7 +116,7 @@
 				</div>
 			</div>
 			<div class="sidebar-card footer-card">
-				{#if showPrintButton || showDrawButton}
+				{#if showPrintButton || showDrawButton || showAlkisButton}
 					<div class="action-row">
 						{#if showPrintButton}
 							<button class="action-btn" onclick={handleOpenPrint} data-tour="print-btn">
@@ -131,6 +135,16 @@
 									<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
 								</svg>
 								Zeichnen
+							</button>
+						{/if}
+						{#if showAlkisButton}
+							<button class="action-btn" onclick={() => sidebarStore.showAlkis()} title="Flurstücke (ALKIS)">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+									<path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z"></path>
+									<path d="M9 4v13"></path>
+									<path d="M15 7v13"></path>
+								</svg>
+								ALKIS
 							</button>
 						{/if}
 					</div>
@@ -216,6 +230,11 @@
 		<div class="sidebar-card secondary-panel" class:visible={$sidebarShowDraw}>
 			<Draw />
 		</div>
+		{#if showAlkisButton}
+			<div class="sidebar-card secondary-panel" class:visible={$sidebarShowAlkis}>
+				<Alkis />
+			</div>
+		{/if}
 	</div>
 </div>
 
@@ -407,6 +426,7 @@
 	.action-row {
 		display: flex;
 		gap: 8px;
+		justify-content: center;
 	}
 
 	.action-btn {

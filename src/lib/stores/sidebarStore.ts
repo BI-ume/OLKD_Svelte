@@ -8,15 +8,13 @@ interface SidebarState {
 	showCatalog: boolean;
 	showPrint: boolean;
 	showDraw: boolean;
+	showAlkis: boolean;
 }
 
+const NO_PANEL = { showCatalog: false, showPrint: false, showDraw: false, showAlkis: false };
+
 function createSidebarStore() {
-	const { subscribe, set, update } = writable<SidebarState>({
-		isOpen: false,
-		showCatalog: false,
-		showPrint: false,
-		showDraw: false
-	});
+	const { subscribe, set, update } = writable<SidebarState>({ isOpen: false, ...NO_PANEL });
 
 	return {
 		subscribe,
@@ -53,7 +51,7 @@ function createSidebarStore() {
 		 * Show catalog view (slides in from right)
 		 */
 		showCatalog: (): void => {
-			update((s) => ({ ...s, showCatalog: true, showPrint: false, showDraw: false }));
+			update((s) => ({ ...s, ...NO_PANEL, showCatalog: true }));
 		},
 
 		/**
@@ -67,7 +65,7 @@ function createSidebarStore() {
 		 * Show print panel (slides in from right)
 		 */
 		showPrint: (): void => {
-			update((s) => ({ ...s, showPrint: true, showCatalog: false, showDraw: false }));
+			update((s) => ({ ...s, ...NO_PANEL, showPrint: true }));
 		},
 
 		/**
@@ -81,7 +79,7 @@ function createSidebarStore() {
 		 * Show draw panel (slides in from right)
 		 */
 		showDraw: (): void => {
-			update((s) => ({ ...s, showDraw: true, showCatalog: false, showPrint: false }));
+			update((s) => ({ ...s, ...NO_PANEL, showDraw: true }));
 		},
 
 		/**
@@ -89,6 +87,20 @@ function createSidebarStore() {
 		 */
 		hideDraw: (): void => {
 			update((s) => ({ ...s, showDraw: false }));
+		},
+
+		/**
+		 * Show ALKIS panel (slides in from right); map clicks then select parcels
+		 */
+		showAlkis: (): void => {
+			update((s) => ({ ...s, ...NO_PANEL, showAlkis: true }));
+		},
+
+		/**
+		 * Hide ALKIS panel (slides back)
+		 */
+		hideAlkis: (): void => {
+			update((s) => ({ ...s, showAlkis: false }));
 		},
 
 		/**
@@ -107,3 +119,4 @@ export const sidebarIsOpen = derived(sidebarStore, ($s) => $s.isOpen);
 export const sidebarShowCatalog = derived(sidebarStore, ($s) => $s.showCatalog);
 export const sidebarShowPrint = derived(sidebarStore, ($s) => $s.showPrint);
 export const sidebarShowDraw = derived(sidebarStore, ($s) => $s.showDraw);
+export const sidebarShowAlkis = derived(sidebarStore, ($s) => $s.showAlkis);

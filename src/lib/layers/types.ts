@@ -252,8 +252,19 @@ export interface ComponentsConfig {
 	draw?: boolean;
 	helpTour?: boolean;
 	transport?: boolean;
-	// Future / not yet configurable
-	alkis?: boolean;
+	alkis?: AlkisModulesConfig;
+}
+
+/** ALKIS panel modules (MIGRATION.md, Phase 9); the panel is off unless one is on */
+export interface AlkisModulesConfig {
+	/** Click a parcel in the map → Flurstücksnachweis */
+	simple?: boolean;
+	/** Searches: Flurstück, address, owner */
+	selection?: boolean;
+}
+
+export function alkisEnabled(alkis: AlkisModulesConfig | undefined): boolean {
+	return !!(alkis?.simple || alkis?.selection);
 }
 
 // Transport / ÖPNV configuration

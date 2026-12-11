@@ -101,17 +101,18 @@
 
     <div class="sidebar-footer">
       <div>
-        <svg class="icon"><use href="#i-user"/></svg>Angemeldet als: {{ current_user.name }}
+        <span class="login-user"><svg class="icon"><use href="#i-user"/></svg>Angemeldet als: {{ current_user.name }}</span>
         <a href="#" data-logout class="pull-right">
           <svg class="icon"><use href="#i-logout"/></svg>Abmelden
         </a>
       </div>
       <div>
-        <a href="{{ url_for('projects.projects') }}">
+        <a href="{{ url_for('projects.password_change') }}" target="_blank" rel="noopener" class="password-link">
+           <svg class="icon"><use href="#i-key"/></svg>Passwort ändern
+        </a>
+        <a href="{{ url_for('projects.projects') }}" class="pull-right">
           <svg class="icon"><use href="#i-list"/></svg>Projektliste
         </a>
-        <a href="{{ url_for('projects.password_change') }}" target="_blank" rel="noopener"
-           class="pull-right"><svg class="icon"><use href="#i-key"/></svg>Passwort ändern</a>
       </div>
     </div>
   </div>

@@ -214,6 +214,10 @@ label { display: inline-block; margin-bottom: 5px; font-weight: 700; }
 }
 .sidebar-footer .icon { margin-right: 4px; }
 .sidebar-footer .pull-right { float: right; }
+.sidebar-footer .password-link { opacity: 0; transition: opacity .15s; }
+.sidebar-footer:has(.login-user:hover) .password-link,
+.sidebar-footer .password-link:hover,
+.sidebar-footer .password-link:focus-visible { opacity: 1; }
 
 /* ── Content area with fixed top navbar ── */
 #content { margin-left: var(--sidebar-width); }

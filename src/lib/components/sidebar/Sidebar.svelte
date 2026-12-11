@@ -192,11 +192,6 @@
 										<path d="M2 3h2v2H2V3zm4 0h8v2H6V3zM2 7h2v2H2V7zm4 0h8v2H6V7zm-4 4h2v2H2v-2zm4 0h8v2H6v-2z" />
 									</svg>Projektliste
 								</a>
-								<a href="/password/change" target="_blank" rel="noopener">
-									<svg viewBox="0 0 16 16" class="icon">
-										<path d="M10.5 1a4.5 4.5 0 0 0-4.3 5.8L1 12v3h3v-2h2v-2h2l1.2-1.2A4.5 4.5 0 1 0 10.5 1zm1 2.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z" />
-									</svg>Passwort ändern
-								</a>
 								{#if $isAdmin}
 									<a href="/admin/">
 										<svg viewBox="0 0 16 16" class="icon">

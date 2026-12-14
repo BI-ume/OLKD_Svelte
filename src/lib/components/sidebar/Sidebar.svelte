@@ -565,6 +565,7 @@
 	.logout-link {
 		flex-shrink: 0;
 		white-space: nowrap;
+		font-family: inherit;
 	}
 
 	.login-actions {

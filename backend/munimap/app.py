@@ -25,6 +25,7 @@ from munimap.alkis import configure_alkis
 from munimap.alkis.views import alkis_bp
 from munimap.cli import register_cli
 from munimap.site_info import SITE_INFO
+from munimap.tours import BUILTIN_TOUR_DIR, load_tour
 from munimap.csrf import csrf_token
 from munimap.extensions import db, login_manager, database_uri
 from munimap.model import MBGroup, MBUser
@@ -189,6 +190,7 @@ def create_app(config_path=None):
     app.config['LAYERS_CONF_DIR'] = os.path.join(base_dir, 'configs', 'layers_conf')
     app.config['APP_CONFIG_DIR'] = os.path.join(base_dir, 'configs', 'app_configs')
     app.config['STATIC_GEOJSON_DIR'] = os.path.join(base_dir, 'configs', 'static_geojson')
+    app.config['TOUR_DIR'] = os.environ.get('TOUR_DIR') or BUILTIN_TOUR_DIR
     app.config['PROXY_HASH_SALT'] = os.environ.get('PROXY_HASH_SALT', 'olkd-svelte-dev')
 
     @app.context_processor
@@ -276,10 +278,14 @@ def create_app(config_path=None):
                 anol_layers,
                 app.layers_config.get('layers', {})
             )
+            tour = []
+            if (app_config.get('components') or {}).get('helpTour') is not False:
+                tour = load_tour((app_config.get('app') or {}).get('tour'), app.config['TOUR_DIR'])
             response = jsonify({
                 'app': app_config,
                 'layers': layers_def,
-                'site': SITE_INFO
+                'site': SITE_INFO,
+                'tour': tour
             })
             # Differs per user
             response.headers['Cache-Control'] = 'private, no-store'

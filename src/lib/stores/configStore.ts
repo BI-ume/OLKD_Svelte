@@ -1,10 +1,11 @@
 import { writable, derived, get } from 'svelte/store';
-import type { AppConfig, LayersDef, ConfigApiResponse, SiteInfo } from '$lib/layers/types';
+import type { AppConfig, LayersDef, ConfigApiResponse, SiteInfo, TourStep } from '$lib/layers/types';
 
 interface ConfigState {
 	app: AppConfig | null;
 	layers: LayersDef | null;
 	site: SiteInfo | null;
+	tour: TourStep[];
 	loading: boolean;
 	error: string | null;
 	configId: string | null;
@@ -40,6 +41,7 @@ function createConfigStore() {
 		app: null,
 		layers: null,
 		site: null,
+		tour: [],
 		loading: false,
 		error: null,
 		configId: null
@@ -69,6 +71,7 @@ function createConfigStore() {
 					app: data.app,
 					layers: data.layers,
 					site: data.site,
+					tour: data.tour,
 					loading: false,
 					error: null,
 					configId
@@ -111,6 +114,7 @@ function createConfigStore() {
 				app,
 				layers,
 				site: null,
+				tour: [],
 				loading: false,
 				error: null,
 				configId
@@ -125,6 +129,7 @@ function createConfigStore() {
 				app: null,
 				layers: null,
 				site: null,
+				tour: [],
 				loading: false,
 				error: null,
 				configId: null
@@ -146,6 +151,7 @@ export const configStore = createConfigStore();
 export const appConfig = derived(configStore, ($config) => $config.app);
 export const layersConfig = derived(configStore, ($config) => $config.layers);
 export const siteInfo = derived(configStore, ($config) => $config.site);
+export const tourSteps = derived(configStore, ($config) => $config.tour);
 export const mapConfig = derived(configStore, ($config) => $config.app?.map);
 export const componentsConfig = derived(configStore, ($config) => $config.app?.components);
 export const isLoading = derived(configStore, ($config) => $config.loading);

@@ -28,6 +28,7 @@
 		HelpTour
 	} from '$lib/components/controls';
 	import { helpStore } from '$lib/stores/helpStore';
+	import { tourSteps } from '$lib/stores/configStore';
 	import { fade } from 'svelte/transition';
 
 	let { children } = $props();
@@ -98,9 +99,9 @@
 					if (profile) applyWhenMapReady(profile);
 				}
 
-				if ($componentsConfig?.helpTour !== false && !helpStore.hasBeenSeen()) {
+				if (showHelp && !helpStore.hasBeenSeen()) {
 					sidebarStore.open();
-					setTimeout(() => helpStore.start(), 600);
+					setTimeout(() => helpStore.offer(), 600);
 				}
 			}
 		} catch (e) {
@@ -126,7 +127,7 @@
 	let showScaleLine = $derived($componentsConfig?.scaleLine !== false && !isMapNarrow);
 	let showOverviewMap = $derived($componentsConfig?.overviewmap !== false && !isMapNarrow);
 	let showSidebar = $derived($componentsConfig?.sidebar !== false);
-	let showHelp = $derived($componentsConfig?.helpTour !== false);
+	let showHelp = $derived($tourSteps.length > 0);
 </script>
 
 <div class="map-app">

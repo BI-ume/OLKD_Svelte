@@ -50,6 +50,7 @@ OLKD_Svelte/
 │   ├── configs/                  # YAML configuration files
 │   │   ├── app_configs/          # Application configurations
 │   │   ├── layers_conf/          # Layer definitions
+│   │   ├── tours/                # Help tours (default.yaml, ...)
 │   │   └── static_geojson/       # Static GeoJSON files
 │   └── Dockerfile
 ├── Dockerfile                    # Frontend Dockerfile (multi-stage)
@@ -201,6 +202,29 @@ Add/modify YAML files in `backend/configs/layers_conf/` to define:
 - WMS/WMTS/GeoJSON layers
 - Layer groups
 - Layer metadata and styling
+
+### Help Tours
+
+Each help tour is a YAML file; `backend/configs/tours/default.yaml` shows the format and lists
+the possible targets. An app chooses its tour in its app config:
+
+```yaml
+app:
+  tour: my-tour  # tours/my-tour.yaml
+```
+
+Apps without `app.tour` use the tour of `app_configs/default.yaml`, if set there, else the
+default tour. `components.helpTour: false` switches the tour off.
+
+To keep tours outside of `backend/configs`, set `TOUR_DIR` to another folder (see
+`docker-compose.prod.yml`). The backend looks for, in this order:
+
+1. `TOUR_DIR/<app.tour>.yaml`
+2. `TOUR_DIR/default.yaml`
+3. the built-in `backend/configs/tours/default.yaml`
+
+A missing or invalid file is skipped with a warning in the backend log (no warning if
+`TOUR_DIR` just has no `default.yaml`). Changes take effect on the next page load.
 
 ## User Administration
 

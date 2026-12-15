@@ -12,6 +12,8 @@ services:
     volumes:
       # Mount configs for easy updates without rebuild; writable for admin YAML editor
       - ./backend/configs:/app/configs
+      # Optional: own help tours (with TOUR_DIR below)
+      # - /opt/etc/munimap/svelte-tours:/app/tours:ro
     environment:
       - FLASK_ENV=production
       - FLASK_APP=munimap.app:create_app  # for `flask create-admin` / `flask set-password`
@@ -29,6 +31,7 @@ services:
       - ALKIS_DB_SCHEMA=public
       # ALKIS_EPSG=25832, ALKIS_LAND=05; groups as in the AngularJS app: ALKIS_LEGITIMATION_GROUP,
       # ALKIS_WITH_OWNER_GROUP, ALKIS_WITH_OWNER_OFFICIAL
+      # TOUR_DIR=/app/tours: folder with help tours; unset = configs/tours
       # MAIL_SERVER, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_USE_TLS, MAIL_USE_SSL,
       # MAIL_DEFAULT_SENDER: from the non-public config (same names as the AngularJS app)
     healthcheck:

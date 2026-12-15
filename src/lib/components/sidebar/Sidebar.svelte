@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { browser } from '$app/environment';
 	import { sidebarStore, sidebarIsOpen, sidebarShowCatalog, sidebarShowPrint, sidebarShowDraw, sidebarShowAlkis } from '$lib/stores/sidebarStore';
-	import { configStore, componentsConfig, siteInfo } from '$lib/stores/configStore';
+	import { configStore, componentsConfig, siteInfo, tourSteps } from '$lib/stores/configStore';
 	import { helpStore } from '$lib/stores/helpStore';
 	import { authStore, isLoggedIn, isAdmin, userName } from '$lib/stores/authStore';
 	import { SearchBox, LoginModal } from '$lib/components/controls';
@@ -22,7 +22,7 @@
 	let showDrawButton = $derived($configStore.app?.components?.draw !== false);
 	// Opt-in per project: needs the ALKIS database (ALKIS_DATABASE_URL)
 	let showAlkisButton = $derived(alkisEnabled($configStore.app?.components?.alkis));
-	let showHelp = $derived($configStore.app?.components?.helpTour !== false);
+	let showHelp = $derived($tourSteps.length > 0);
 	let showLogin = $derived($configStore.app?.app?.showLogin !== false);
 	let showSecondary = $derived($sidebarShowCatalog || $sidebarShowPrint || $sidebarShowDraw || $sidebarShowAlkis);
 
@@ -138,7 +138,7 @@
 							</button>
 						{/if}
 						{#if showAlkisButton}
-							<button class="action-btn" onclick={() => sidebarStore.showAlkis()} title="Flurstücke (ALKIS)">
+							<button class="action-btn" onclick={() => sidebarStore.showAlkis()} title="Flurstücke (ALKIS)" data-tour="alkis-btn">
 								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 									<path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z"></path>
 									<path d="M9 4v13"></path>

@@ -1,0 +1,98 @@
+# Default help tour, used by every app without its own `app.tour`.
+#
+# Each step has a title and a description. `target` is the control to highlight;
+# without it, the step is shown at the bottom of the screen. Steps whose control
+# the app does not show are left out.
+#
+# Targets: search, background-selection, overlay-selection, catalog-btn, legend,
+# draw-btn, print-btn, alkis-btn, measure, save-settings, scale-line, map-navi
+steps:
+  - title: Suche
+    target: search
+    description: >-
+      Mit der Suchfunktion finden Sie Adressen, Stadtteile und Orte in Bielefeld.
+      Geben Sie mindestens 3 Zeichen ein, um Vorschläge zu erhalten. Mit den
+      Pfeiltasten navigieren Sie durch die Ergebnisse.
+
+  - title: Hintergrundkarten
+    target: background-selection
+    description: >-
+      Wählen Sie zwischen verschiedenen Hintergrundkarten, z. B. Stadtplan, Luftbild
+      oder topografische Karte. Die Auswahl erfolgt per Klick auf das Vorschaubild.
+
+  - title: Themen / Inhalte
+    target: overlay-selection
+    description: >-
+      Schalten Sie thematische Kartenebenen ein oder aus. Der „◑"-Schieberegler
+      steuert die Transparenz. Per Drag & Drop am "=" können Themen neu angeordnet
+      werden. Das „i"-Symbol öffnet Metadaten, das „✕"-Symbol entfernt ein Thema.
+
+  - title: Themenkatalog
+    target: catalog-btn
+    description: >-
+      Öffnen Sie den Themenkatalog, um aus einer Vielzahl thematischer Karten zu
+      wählen. Themen lassen sich direkt zur Karte hinzufügen oder entfernen. Ein
+      Suchfeld hilft beim schnellen Auffinden.
+
+  - title: Legende
+    target: legend
+    description: >-
+      Die Legende zeigt die Symbole und Farben der aktiven Kartenthemen. Klicken Sie
+      auf den Namen eines Themas, um seine Legende ein- oder auszublenden.
+
+  - title: Zeichenwerkzeug
+    target: draw-btn
+    description: >-
+      Mit dem Zeichenwerkzeug erstellen Sie Punkte, Linien, Flächen und Texte auf der
+      Karte. Farbe, Linienstärke und weitere Optionen lassen sich pro Objekt anpassen.
+      Zeichnungen können als GeoJSON exportiert und importiert werden.
+
+  - title: Drucken
+    target: print-btn
+    description: >-
+      Erstellen Sie Kartenausdrucke als PDF oder PNG in verschiedenen Papiergrößen und
+      Ausrichtungen. Ein verschiebbarer Rahmen auf der Karte zeigt den Druckbereich.
+
+  - title: Flurstücke (ALKIS)
+    target: alkis-btn
+    description: >-
+      Hier finden Sie Flurstücke aus dem Liegenschaftskataster: per Klick in die Karte
+      oder über die Suche nach Flurstückskennzeichen, Gemarkung und Flur oder Adresse.
+      Der Flurstücksnachweis zeigt die amtlichen Angaben und lässt sich als PDF drucken.
+      Die Eigentümersuche steht nur angemeldeten Benutzern mit entsprechender
+      Berechtigung zur Verfügung.
+
+  - title: Messen
+    target: measure
+    description: >-
+      Messen Sie Koordinaten, Abstände und Flächen direkt auf der Karte. Klicken Sie auf
+      das Symbol und wählen Sie die gewünschte Messmethode. Das Ergebnis wird laufend
+      angezeigt.
+
+  - title: Einstellungen speichern
+    target: save-settings
+    description: >-
+      Speichern Sie die aktuelle Kartenansicht als benanntes Profil – inklusive
+      sichtbarer Themen, deren Transparenzen und Reihenfolge. Gespeicherte Profile
+      können jederzeit wiederhergestellt werden.
+
+  - title: Maßstabsleiste
+    target: scale-line
+    description: >-
+      Die Maßstabsleiste zeigt den aktuellen Kartenmaßstab an. Ein Klick öffnet einen
+      Dialog zur direkten Maßstabseingabe – z. B. 1:10.000. So finden Sie schnell den
+      gewünschten Detailgrad.
+
+  - title: Zoom & Navigation
+    target: map-navi
+    description: >-
+      Zoomen Sie mit den Plus- und Minus-Schaltflächen oder dem Mausrad. Der Haus-Button
+      setzt die Ansicht auf den Standardausschnitt von Bielefeld zurück. Über das
+      Standort-Symbol springen Sie zu Ihrem aktuellen Ort.
+
+  - title: Kontextmenü
+    description: >-
+      Ein Rechtsklick auf die Karte öffnet das Kontextmenü. Es zeigt die Koordinaten des
+      angeklickten Punktes (WGS84 und UTM/EPSG:25832) zum Kopieren und bietet Links zu
+      externen Diensten wie Schrägluftbildern, 3D-Stadtmodell, Mängelmelder und Google
+      Maps.

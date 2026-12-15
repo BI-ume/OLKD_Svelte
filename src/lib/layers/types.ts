@@ -330,6 +330,7 @@ export interface AppHeaderConfig {
 	headerLogoLink?: string;
 	ogImage?: string;
 	iframe?: string;
+	/** Name of the help tour file; the backend falls back to the default tour */
 	tour?: string;
 	tooltipDelay?: number;
 	showNoBackground?: boolean;
@@ -380,10 +381,20 @@ export interface SiteInfo {
 	};
 }
 
+// One step of the help tour (backend/munimap/tours.py)
+export interface TourStep {
+	title: string;
+	description: string;
+	/** `data-tour` name of the control to highlight */
+	target: string | null;
+}
+
 export interface ConfigApiResponse {
 	app: AppConfig;
 	layers: LayersDef;
 	site: SiteInfo;
+	/** Empty if the app has no help tour */
+	tour: TourStep[];
 }
 
 // URL configuration for proxies

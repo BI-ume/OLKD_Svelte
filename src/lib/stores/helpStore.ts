@@ -3,13 +3,21 @@ import { writable, derived } from 'svelte/store';
 const HELP_SEEN_KEY = 'helpTourSeen';
 
 interface HelpState {
+	welcomeOpen: boolean;
 	isActive: boolean;
 	currentStep: number;
 	tocOpen: boolean;
 }
 
+function markSeen() {
+	if (typeof localStorage !== 'undefined') {
+		localStorage.setItem(HELP_SEEN_KEY, '1');
+	}
+}
+
 function createHelpStore() {
 	const { subscribe, update } = writable<HelpState>({
+		welcomeOpen: false,
 		isActive: false,
 		currentStep: 0,
 		tocOpen: false
@@ -18,14 +26,22 @@ function createHelpStore() {
 	return {
 		subscribe,
 
+		/** First visit: ask before starting the tour. */
+		offer() {
+			update((s) => ({ ...s, welcomeOpen: true }));
+		},
+
+		decline() {
+			markSeen();
+			update((s) => ({ ...s, welcomeOpen: false }));
+		},
+
 		start() {
-			update((s) => ({ ...s, isActive: true, tocOpen: false }));
+			update((s) => ({ ...s, welcomeOpen: false, isActive: true, tocOpen: false }));
 		},
 
 		end() {
-			if (typeof localStorage !== 'undefined') {
-				localStorage.setItem(HELP_SEEN_KEY, '1');
-			}
+			markSeen();
 			update((s) => ({ ...s, isActive: false, tocOpen: false }));
 		},
 
@@ -54,3 +70,4 @@ function createHelpStore() {
 
 export const helpStore = createHelpStore();
 export const helpIsActive = derived(helpStore, ($h) => $h.isActive);
+export const helpWelcomeOpen = derived(helpStore, ($h) => $h.welcomeOpen);

@@ -1,115 +1,47 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { helpStore, helpIsActive } from '$lib/stores/helpStore';
+	import { helpStore, helpIsActive, helpWelcomeOpen } from '$lib/stores/helpStore';
 	import { sidebarStore } from '$lib/stores/sidebarStore';
+	import { tourSteps } from '$lib/stores/configStore';
+	import type { TourStep } from '$lib/layers/types';
     import { fade, fly, slide } from 'svelte/transition';
 
-	interface TourStep {
-		id: string;
-		title: string;
-		selector: string | null;
-		description: string;
+	function findTarget(target: string): HTMLElement | null {
+		return document.querySelector<HTMLElement>(`[data-tour="${CSS.escape(target)}"]`);
 	}
 
-	const TOUR_STEPS: TourStep[] = [
-		{
-			id: 'search',
-			title: 'Suche',
-			selector: '[data-tour="search"]',
-			description:
-				'Mit der Suchfunktion finden Sie Adressen, Stadtteile und Orte in Bielefeld. Geben Sie mindestens 3 Zeichen ein, um Vorschläge zu erhalten. Mit den Pfeiltasten navigieren Sie durch die Ergebnisse.'
-		},
-		{
-			id: 'backgrounds',
-			title: 'Hintergrundkarten',
-			selector: '[data-tour="background-selection"]',
-			description:
-				'Wählen Sie zwischen verschiedenen Hintergrundkarten, z. B. Stadtplan, Luftbild oder topografische Karte. Die Auswahl erfolgt per Klick auf das Vorschaubild.'
-		},
-		{
-			id: 'overlays',
-			title: 'Themen / Inhalte',
-			selector: '[data-tour="overlay-selection"]',
-			description:
-				'Schalten Sie thematische Kartenebenen ein oder aus. Der „◑"-Schieberegler steuert die Transparenz. Per Drag & Drop am "=" können Themen neu angeordnet werden. Das „i"-Symbol öffnet Metadaten, das „✕"-Symbol entfernt ein Thema.'
-		},
-		{
-			id: 'catalog',
-			title: 'Themenkatalog',
-			selector: '[data-tour="catalog-btn"]',
-			description:
-				'Öffnen Sie den Themenkatalog, um aus einer Vielzahl thematischer Karten zu wählen. Themen lassen sich direkt zur Karte hinzufügen oder entfernen. Ein Suchfeld hilft beim schnellen Auffinden.'
-		},
-		{
-			id: 'legend',
-			title: 'Legende',
-			selector: '[data-tour="legend"]',
-			description:
-				'Die Legende zeigt die Symbole und Farben der aktiven Kartenthemen. Klicken Sie auf den Namen eines Themas, um seine Legende ein- oder auszublenden.'
-		},
-		{
-			id: 'draw',
-			title: 'Zeichenwerkzeug',
-			selector: '[data-tour="draw-btn"]',
-			description:
-				'Mit dem Zeichenwerkzeug erstellen Sie Punkte, Linien, Flächen und Texte auf der Karte. Farbe, Linienstärke und weitere Optionen lassen sich pro Objekt anpassen. Zeichnungen können als GeoJSON exportiert und importiert werden.'
-		},
-		{
-			id: 'print',
-			title: 'Drucken',
-			selector: '[data-tour="print-btn"]',
-			description:
-				'Erstellen Sie Kartenausdrucke als PDF oder PNG in verschiedenen Papiergrößen und Ausrichtungen. Ein verschiebbarer Rahmen auf der Karte zeigt den Druckbereich.'
-		},
-		{
-			id: 'measure',
-			title: 'Messen',
-			selector: '[data-tour="measure"]',
-			description:
-				'Messen Sie Koordinaten, Abstände und Flächen direkt auf der Karte. Klicken Sie auf das Symbol und wählen Sie die gewünschte Messmethode. Das Ergebnis wird laufend angezeigt.'
-		},
-		{
-			id: 'save-settings',
-			title: 'Einstellungen speichern',
-			selector: '[data-tour="save-settings"]',
-			description:
-				'Speichern Sie die aktuelle Kartenansicht als benanntes Profil – inklusive sichtbarer Themen, deren Transparenzen und Reihenfolge. Gespeicherte Profile können jederzeit wiederhergestellt werden.'
-		},
-		{
-			id: 'scale',
-			title: 'Maßstabsleiste',
-			selector: '[data-tour="scale-line"]',
-			description:
-				'Die Maßstabsleiste zeigt den aktuellen Kartenmaßstab an. Ein Klick öffnet einen Dialog zur direkten Maßstabseingabe – z. B. 1:10.000. So finden Sie schnell den gewünschten Detailgrad.'
-		},
-		{
-			id: 'zoom',
-			title: 'Zoom & Navigation',
-			selector: '[data-tour="map-navi"]',
-			description:
-				'Zoomen Sie mit den Plus- und Minus-Schaltflächen oder dem Mausrad. Der Haus-Button setzt die Ansicht auf den Standardausschnitt von Bielefeld zurück. Über das Standort-Symbol springen Sie zu Ihrem aktuellen Ort.'
-		},
-		{
-			id: 'context-menu',
-			title: 'Kontextmenü',
-			selector: null,
-			description:
-				'Ein Rechtsklick auf die Karte öffnet das Kontextmenü. Es zeigt die Koordinaten des angeklickten Punktes (WGS84 und UTM/EPSG:25832) zum Kopieren und bietet Links zu externen Diensten wie Schrägluftbildern, 3D-Stadtmodell, Mängelmelder und Google Maps.'
-		}
-	];
-
-	const TOTAL = TOUR_STEPS.length;
+	// Steps whose control this app does not show (e.g. ALKIS switched off) are left out
+	let steps = $state<TourStep[]>([]);
+	let total = $derived(steps.length);
+	let tourRunning = false;
 
 	let spotlightStyle = $state('');
 	let cardStyle = $state('');
 	let hasSpotlight = $state(false);
 
+	let welcomeStartBtn = $state<HTMLButtonElement>();
+
+	$effect(() => {
+		welcomeStartBtn?.focus();
+	});
+
 	$effect(() => {
 		if ($helpIsActive) {
 			sidebarStore.open();
+			if (!tourRunning) {
+				tourRunning = true;
+				const available = $tourSteps.filter((s) => !s.target || findTarget(s.target));
+				steps = available;
+				if (available.length === 0) {
+					helpStore.end();
+					return;
+				}
+				if ($helpStore.currentStep >= available.length) helpStore.goToStep(0);
+			}
 			const step = $helpStore.currentStep;
 			updatePositions(step);
 		} else {
+			tourRunning = false;
 			hasSpotlight = false;
 		}
 	});
@@ -117,18 +49,10 @@
 	async function updatePositions(stepIndex: number) {
 		await tick();
 
-		const step = TOUR_STEPS[stepIndex];
-		const sel = step?.selector;
+		const target = steps[stepIndex]?.target;
+		const el = target ? findTarget(target) : null;
 		const cardW = Math.min(460, window.innerWidth - 32);
 
-		if (!sel) {
-			hasSpotlight = false;
-			const left = window.innerWidth / 2 - cardW / 2;
-			cardStyle = `bottom: 24px; left: ${left}px; width: ${cardW}px`;
-			return;
-		}
-
-		const el = document.querySelector<HTMLElement>(sel);
 		if (!el) {
 			hasSpotlight = false;
 			const left = window.innerWidth / 2 - cardW / 2;
@@ -172,12 +96,16 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
+		if ($helpWelcomeOpen) {
+			if (e.key === 'Escape') helpStore.decline();
+			return;
+		}
 		if (!$helpIsActive) return;
 		if (e.key === 'Escape') {
 			helpStore.end();
 		} else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
 			e.preventDefault();
-			helpStore.next(TOTAL);
+			helpStore.next(total);
 		} else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
 			e.preventDefault();
 			helpStore.prev();
@@ -190,8 +118,40 @@
 	});
 </script>
 
-{#if $helpIsActive}
-	{@const step = TOUR_STEPS[$helpStore.currentStep]}
+{#if $helpWelcomeOpen}
+	<!-- svelte-ignore a11y_click_events_have_key_events (Escape is handled globally) -->
+	<div
+		class="tour-overlay no-spotlight"
+		role="presentation"
+		onclick={() => helpStore.decline()}
+		transition:fade
+	></div>
+
+	<div
+		class="welcome-card"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="tour-welcome-title"
+		transition:fade
+	>
+		<h3 id="tour-welcome-title" class="step-title">Willkommen im bielefeldGEOCLIENT!</h3>
+		<p class="step-desc">
+			Möchten Sie die wichtigsten Funktionen in einer kurzen Tour kennenlernen?
+		</p>
+		<p class="step-desc">
+			Die Tour können Sie jederzeit über „Hilfe" in der Seitenleiste starten.
+		</p>
+		<div class="card-footer">
+			<button class="nav-btn" onclick={() => helpStore.decline()}>Nein, danke</button>
+			<button class="nav-btn primary" bind:this={welcomeStartBtn} onclick={() => helpStore.start()}>
+				Tour starten
+			</button>
+		</div>
+	</div>
+{/if}
+
+{#if $helpIsActive && steps[$helpStore.currentStep]}
+	{@const step = steps[$helpStore.currentStep]}
 
 	<!-- Full-screen blocker (prevents map interaction) -->
 	<div 
@@ -221,7 +181,7 @@
 				<div class="toc-panel" transition:slide={{axis: 'x'}}>
 					<div class="toc-title">Inhaltsverzeichnis</div>
 					<ul class="toc-list">
-						{#each TOUR_STEPS as s, i}
+						{#each steps as s, i}
 							<li>
 								<button
 									class="toc-item"
@@ -254,7 +214,7 @@
 							<line x1="3" y1="18" x2="18" y2="18"></line>
 						</svg>
 					</button>
-					<span class="step-counter">Schritt {$helpStore.currentStep + 1} von {TOTAL}</span>
+					<span class="step-counter">Schritt {$helpStore.currentStep + 1} von {total}</span>
 					<button class="close-btn" onclick={() => helpStore.end()} aria-label="Tour beenden">
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 							<line x1="18" y1="6" x2="6" y2="18"></line>
@@ -276,7 +236,7 @@
 						← Zurück
 					</button>
 					<div class="step-dots">
-						{#each TOUR_STEPS as _, i}
+						{#each steps as _, i}
 							<button
 								class="dot"
 								class:active={i === $helpStore.currentStep}
@@ -285,10 +245,10 @@
 							></button>
 						{/each}
 					</div>
-					{#if $helpStore.currentStep < TOTAL - 1}
+					{#if $helpStore.currentStep < total - 1}
 						<button
 							class="nav-btn primary"
-							onclick={() => helpStore.next(TOTAL)}
+							onclick={() => helpStore.next(total)}
 							aria-label="Nächster Schritt"
 						>
 							Weiter →
@@ -347,6 +307,22 @@
 			left 0.3s ease,
 			bottom 0.3s ease;
 		height: 270px;
+	}
+
+	/* First-visit welcome dialog */
+	.welcome-card {
+		position: fixed;
+		z-index: 9992;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		width: min(420px, calc(100vw - 32px));
+		background: white;
+		border-radius: 10px;
+		box-shadow:
+			0 8px 32px rgba(0, 0, 0, 0.3),
+			0 2px 8px rgba(0, 0, 0, 0.15);
+		padding-top: 6px;
 	}
 
 	/* ToC panel */

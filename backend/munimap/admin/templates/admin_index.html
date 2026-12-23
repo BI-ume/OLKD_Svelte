@@ -72,29 +72,29 @@
 
     <ul class="sidebar-nav">
       <li class="nav-heading">Konfiguration</li>
-      <li data-section="app" class="active">
-        <a href="#" onclick="return switchSection('app')">App-Konfigurationen</a>
+      <li data-section="app">
+        <a href="/admin/maps/list">App-Konfigurationen</a>
       </li>
       <li data-section="layers">
-        <a href="#" onclick="return switchSection('layers')">Layer-Konfigurationen</a>
+        <a href="/admin/layers/list">Layer-Konfigurationen</a>
       </li>
       <li class="nav-heading">Zugriff</li>
       <li data-section="users">
-        <a href="#" onclick="return switchSection('users')">Benutzer</a>
+        <a href="/admin/users/list">Benutzer</a>
       </li>
       <li data-section="groups">
-        <a href="#" onclick="return switchSection('groups')">Gruppen</a>
+        <a href="/admin/groups/list">Gruppen</a>
       </li>
       <li data-section="protected-layers">
-        <a href="#" onclick="return switchSection('protected-layers')">Layer</a>
+        <a href="/admin/layer-auth/list">Layer</a>
       </li>
       <li data-section="protected-projects">
-        <a href="#" onclick="return switchSection('protected-projects')">Projekte</a>
+        <a href="/admin/projects/list">Projekte</a>
       </li>
       {% if config.ALKIS_DATABASE_URL %}
       <li class="nav-heading">ALKIS</li>
       <li data-section="alkis-logs">
-        <a href="#" onclick="return switchSection('alkis-logs')">Protokoll</a>
+        <a href="/admin/logs/alkis">Protokoll</a>
       </li>
       {% endif %}
     </ul>
@@ -119,19 +119,21 @@
 
   <div id="content">
     <nav class="topbar">
-      <span class="topbar-title" id="section-title">App-Konfigurationen</span>
-      <form id="search-form" onsubmit="return false">
+      <span class="topbar-title" id="section-title"></span>
+    </nav>
+
+    <div class="content-body">
+
+      <!-- SEARCH (shared by all list views) -->
+      <form id="search-form" class="hidden" onsubmit="return false">
         <div class="search-group">
           <svg class="icon"><use href="#i-search"/></svg>
           <input class="form-control" placeholder="Suche" id="search-input" oninput="onSearch()">
         </div>
       </form>
-    </nav>
-
-    <div class="content-body">
 
       <!-- LIST VIEW -->
-      <div id="list-view">
+      <div id="list-view" class="hidden">
         <table class="table">
           <thead>
             <tr>
@@ -152,10 +154,7 @@
       <div id="edit-view" class="hidden">
         <div class="edit-form">
           <h3 id="edit-title"></h3>
-          <div class="form-group">
-            <label>YAML</label>
-            <div id="editor-container"></div>
-          </div>
+          <div id="editor-container"></div>
           <div id="error-alert" class="alert alert-warning hidden">
             <strong>Fehler:</strong> <span id="error-msg"></span>
           </div>
@@ -188,6 +187,7 @@
 <script src="{{ url_for('admin.static', filename='accounts.js') }}"></script>
 <script src="{{ url_for('admin.static', filename='protection.js') }}"></script>
 <script src="{{ url_for('admin.static', filename='alkis_logs.js') }}"></script>
-<script>loadSection('app');</script>
+<script src="{{ url_for('admin.static', filename='router.js') }}"></script>
+<script>Router.start();</script>
 </body>
 </html>

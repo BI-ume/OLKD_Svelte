@@ -44,8 +44,13 @@ var AdminUI = (function() {
     return values.some(function(v) { return String(v || '').toLowerCase().indexOf(query) > -1; });
   }
 
-  function setTitle(text) {
-    document.getElementById('section-title').textContent = text;
+  // The entry behind a URL cannot be opened (deleted, outdated bookmark):
+  // show the section's list with the reason. r: failed api() result, or null
+  // if the page is about to reload anyway.
+  async function openFailed(section, r) {
+    if (!r) return;
+    await Router.go(Router.path(section), true);
+    flash(r.data.error || 'Fehler beim Laden', 'error');
   }
 
   function hideSearch(hidden) {
@@ -149,6 +154,7 @@ var AdminUI = (function() {
     flash: flash,
     matches: matches,
     setTitle: setTitle,
+    openFailed: openFailed,
     hideSearch: hideSearch,
     dualList: dualList,
     dialog: dialog

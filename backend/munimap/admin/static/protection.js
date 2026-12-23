@@ -9,8 +9,8 @@ var Protection = (function() {
   var U = AdminUI;
 
   var KINDS = {
-    layers: { title: 'Layer', one: 'Layer', none: 'Keine Layer gefunden.' },
-    projects: { title: 'Projekte', one: 'Projekt', none: 'Keine Projekte gefunden.' }
+    layers: { section: 'protected-layers', title: 'Layer', one: 'Layer', none: 'Keine Layer gefunden.' },
+    projects: { section: 'protected-projects', title: 'Projekte', one: 'Projekt', none: 'Keine Projekte gefunden.' }
   };
 
   // admin.js section name → kind key (API path segment)
@@ -49,8 +49,9 @@ var Protection = (function() {
       return U.matches(q, [it.name, it.title].concat(it.groups));
     }).map(function(it) {
       var groups = it.groups.map(function(g) { return '<span class="chip">' + U.esc(g) + '</span>'; }).join(' ');
+      var url = Router.path(kind.section, 'edit', it.name);
       var actions = it.protected
-        ? '<button class="btn btn-default btn-xs" data-action="detail">' + U.icon('pencil') + ' Zugriff bearbeiten</button>' +
+        ? '<a class="btn btn-default btn-xs" href="' + U.esc(url) + '">' + U.icon('pencil') + ' Zugriff bearbeiten</a>' +
           '<button class="btn btn-default btn-xs" data-action="unprotect">' + U.icon('unlock') + ' Schutz aufheben</button>'
         : '<button class="btn btn-default btn-xs" data-action="protect">' + U.icon('lock') + ' Schützen</button>';
       if (kindKey === 'projects' && !it.missingConfig) {
@@ -58,7 +59,7 @@ var Protection = (function() {
           encodeURIComponent(it.name) + '/">' + U.icon('marker') + ' Karte</a>' + actions;
       }
       return '<tr data-name="' + U.esc(it.name) + '"' + (it.protected ? '' : ' class="row-public"') + '>' +
-        '<td>' + (it.protected ? '<a href="#" data-action="detail">' + U.esc(it.name) + '</a>' : U.esc(it.name)) + '</td>' +
+        '<td>' + (it.protected ? '<a href="' + U.esc(url) + '">' + U.esc(it.name) + '</a>' : U.esc(it.name)) + '</td>' +
         '<td>' + U.esc(it.title !== it.name ? it.title : '') + '</td>' +
         '<td>' + statusBadges(it) + '</td>' +
         '<td>' + groups + '</td>' +
@@ -80,9 +81,7 @@ var Protection = (function() {
     U.view.querySelectorAll('tr[data-name]').forEach(function(tr) {
       var item = state.items.find(function(it) { return it.name === tr.dataset.name; });
       tr.querySelectorAll('[data-action]').forEach(function(el) {
-        el.addEventListener('click', function(e) {
-          e.preventDefault();
-          if (el.dataset.action === 'detail') openDetail(kindKey, item.name);
+        el.addEventListener('click', function() {
           if (el.dataset.action === 'protect') protect(kindKey, item);
           if (el.dataset.action === 'unprotect') unprotect(kindKey, item);
         });
@@ -114,7 +113,7 @@ var Protection = (function() {
     if (state.section === kindKey && document.querySelector('#accounts-view table')) {
       await reloadList(r.data.message || r.data.error, r.ok);
     } else {
-      await openKind(kindKey);
+      await Router.go(Router.path(kind.section));
       U.flash(r.data.message || r.data.error, r.ok ? 'success' : 'error');
     }
   }
@@ -128,28 +127,24 @@ var Protection = (function() {
       return '<p>Noch keine Gruppe zugewiesen. ' + adminNote + '</p>';
     }
     var groups = item.groups.map(function(g) {
-      return '<a href="#" data-group="' + g.id + '">' + U.esc(g.name) + '</a> (' + g.memberCount + ' Benutzer)';
+      return '<a href="' + Router.path('groups', 'edit', g.id) + '">' + U.esc(g.name) + '</a> (' + g.memberCount + ' Benutzer)';
     }).join(' · ');
     return '<p>Zugriff über: ' + groups + ' — insgesamt <strong>' + item.userCount +
       '</strong> verschiedene Benutzer.</p><p class="text-muted">' + adminNote + '</p>';
   }
 
-  function bindGroupLinks(container) {
-    container.querySelectorAll('a[data-group]').forEach(function(a) {
-      a.addEventListener('click', async function(e) {
-        e.preventDefault();
-        await loadSection('groups');
-        await Accounts.openGroup(Number(a.dataset.group));
-      });
-    });
-  }
-
   async function openDetail(kindKey, name) {
     var kind = KINDS[kindKey];
     var url = '/admin/api/' + kindKey + '/' + encodeURIComponent(name);
+    var outdated = Router.guard();
     var r = await U.api('GET', url);
-    if (!r || !r.ok) { U.flash((r && r.data.error) || 'Fehler beim Laden', 'error'); return; }
+    if (outdated()) return;
+    if (!r || !r.ok) { await U.openFailed(kind.section, r); return; }
     var item = r.data.item;
+    if (!item.protected) {
+      await U.openFailed(kind.section, { data: { error: kind.one + ' „' + item.name + '“ ist nicht geschützt' } });
+      return;
+    }
 
     state.section = kindKey + '-detail';
     U.hideSearch(true);
@@ -163,8 +158,7 @@ var Protection = (function() {
         '<button type="button" class="btn btn-default btn-sm" data-action="back">' + U.icon('chevron-left') + ' Zurück</button>' +
         '<button type="button" class="btn btn-default btn-sm" data-action="unprotect">' + U.icon('unlock') + ' Schutz aufheben</button>' +
       '</div>';
-    bindGroupLinks(U.view.querySelector('#access-summary'));
-    U.view.querySelector('[data-action="back"]').addEventListener('click', function() { openKind(kindKey); });
+    U.view.querySelector('[data-action="back"]').addEventListener('click', function() { Router.go(Router.path(kind.section)); });
     U.view.querySelector('[data-action="unprotect"]').addEventListener('click', function() {
       unprotect(kindKey, { name: item.name, groups: item.groups.map(function(g) { return g.name; }) });
     });
@@ -187,7 +181,6 @@ var Protection = (function() {
         var summary = U.view.querySelector('#access-summary');
         if (!summary) return;
         summary.innerHTML = accessSummaryHtml(fresh.data.item);
-        bindGroupLinks(summary);
       }
     });
   }
@@ -259,7 +252,10 @@ var Protection = (function() {
     document.getElementById('search-input').value = '';
     U.hideSearch(false);
     U.setTitle('Geschützte ' + KINDS[kindKey].title);
-    state.items = await fetchItems(kindKey);
+    var outdated = Router.guard();
+    var items = await fetchItems(kindKey);
+    if (outdated()) return;
+    state.items = items;
     renderList();
   }
 
@@ -270,7 +266,9 @@ var Protection = (function() {
 
   return {
     sections: Object.keys(SECTIONS),
-    open: function(section) { return openKind(SECTIONS[section]); },
+    open: function(section, action, name) {
+      return action === 'edit' ? openDetail(SECTIONS[section], name) : openKind(SECTIONS[section]);
+    },
     search: search,
     isDirty: function() { return false; },
     discard: function() {},

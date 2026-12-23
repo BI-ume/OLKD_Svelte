@@ -6,7 +6,7 @@ import shutil
 import yaml
 import logging
 
-from flask import Blueprint, current_app, jsonify, render_template, request
+from flask import Blueprint, abort, current_app, jsonify, render_template, request
 from flask_login import current_user
 
 from munimap.csrf import check_csrf
@@ -79,6 +79,17 @@ def index():
     if not current_user.is_admin:
         return render_template('no_access.html', heading='Kein Zugriff', message='für die Admin-Oberfläche'), 403
     return render_template('admin_index.html')
+
+
+@admin_bp.get('/<path:path>')
+def view(path):
+    """The URL of a single admin view, e.g. /admin/maps/edit/default.yaml.
+
+    The page is always the same; static/router.js opens the view.
+    """
+    if path.startswith('api/'):
+        abort(404)
+    return index()
 
 
 # ── App-configs CRUD ──────────────────────────────────────────────────────────

@@ -128,8 +128,9 @@ var AlkisLogs = (function() {
   }
 
   async function load(newPage) {
+    var outdated = Router.guard();
     var r = await U.api('GET', '/admin/api/alkis-logs?' + query({ page: newPage }));
-    if (!r) return;
+    if (!r || outdated()) return;
     if (!r.ok) {
       render({ entries: [], total: 0, page: 1, pageSize: 1 });
       U.flash(r.data.error || 'Das Protokoll konnte nicht geladen werden.', 'error');

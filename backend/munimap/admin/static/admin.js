@@ -1,5 +1,5 @@
 /* OLKD Admin – client logic for the YAML config editor and section switching.
-   Users and groups live in accounts.js. */
+   Users and groups live in accounts.js, the URLs of the views in router.js. */
 
 // ── State ─────────────────────────────────────────────────────────────────
 var activeSection = 'app';
@@ -59,20 +59,15 @@ function isAccountsSection(section) {
   return !!accessModule(section);
 }
 
-function switchSection(section) {
-  // Already on this YAML list: nothing to do. Access sections always reload,
-  // so clicking them again leads back from a form to the list.
-  var onSameYamlList = section === activeSection && !isAccountsSection(section) &&
-                       !listView.classList.contains('hidden');
-  if (onSameYamlList) return false;
-  if ((dirty || Accounts.isDirty()) && !confirm('Ungespeicherte Änderungen verwerfen?')) return false;
-  dirty = false;
-  Accounts.discard();
-  loadSection(section);
-  return false;
+// tabTitle: name for the browser tab and bookmarks, if it differs from the topbar
+function setTitle(text, tabTitle) {
+  sectionTitle.textContent = text;
+  document.title = (tabTitle || text) + ' – Admin';
 }
 
-async function loadSection(section) {
+// Called by router.js with the parts of the current URL. id: file name
+// (.yaml may be missing), user/group id or layer/project name, depending on the section.
+async function loadSection(section, action, id) {
   activeSection = section;
   activeFile = null;
 
@@ -80,20 +75,34 @@ async function loadSection(section) {
     li.classList.toggle('active', li.dataset.section === section);
   });
   searchInput.value = '';
+  hide(listView);
+  hide(editView);
 
   if (isAccountsSection(section)) {
-    hide(listView);
-    hide(editView);
     show(accountsView);
-    await accessModule(section).open(section);
+    await accessModule(section).open(section, action, id);
     return;
   }
 
   hide(accountsView);
-  var labels = { app: 'App-Konfigurationen', layers: 'Layer-Konfigurationen' };
-  sectionTitle.textContent = labels[section];
+  var label = { app: 'App-Konfigurationen', layers: 'Layer-Konfigurationen' }[section];
+  if (action === 'edit') {
+    var name = withExtension(id);
+    setTitle(label, name);
+    await openEdit(name);
+    return;
+  }
+  setTitle(label);
   showListView();
   await fetchFileList();
+}
+
+function withExtension(name) {
+  return name.endsWith('.yaml') ? name : name + '.yaml';
+}
+
+function fileUrl(name) {
+  return Router.path(activeSection, 'edit', withExtension(name));
 }
 
 function onSearch() {
@@ -109,9 +118,11 @@ function showListView() {
 }
 
 async function fetchFileList() {
+  var outdated = Router.guard();
   var res = await apiFetch('/admin/api/configs/' + activeSection);
   if (!res) return;
   var data = await res.json();
+  if (outdated()) return;
   files = data.files || [];
   renderTable();
 }
@@ -123,18 +134,16 @@ function renderTable() {
   filtered.forEach(function(name) {
     var tr = document.createElement('tr');
     tr.innerHTML =
-      '<td><a href="#">' + escHtml(name) + '</a></td>' +
+      '<td><a href="' + fileUrl(name) + '">' + escHtml(name) + '</a></td>' +
       '<td class="actions">' +
-        '<button class="btn btn-default btn-xs">' +
+        '<a class="btn btn-default btn-xs" href="' + fileUrl(name) + '">' +
           '<svg class="icon"><use href="#i-pencil"/></svg> Bearbeiten' +
-        '</button>' +
+        '</a>' +
         '<button class="btn btn-danger btn-xs">' +
           '<svg class="icon"><use href="#i-trash"/></svg> Löschen' +
         '</button>' +
       '</td>';
-    tr.querySelector('a').addEventListener('click', function(e) { e.preventDefault(); openEdit(name); });
-    tr.querySelectorAll('button')[0].addEventListener('click', function() { openEdit(name); });
-    tr.querySelectorAll('button')[1].addEventListener('click', function() { deleteFile(name); });
+    tr.querySelector('button').addEventListener('click', function() { deleteFile(name); });
     fileBody.appendChild(tr);
   });
 }
@@ -153,8 +162,7 @@ async function createFile(name) {
   if (!res) return;
   var data = await res.json();
   if (!res.ok) { alert(data.error); return; }
-  await fetchFileList();
-  openEdit(name.endsWith('.yaml') ? name : name + '.yaml');
+  await Router.go(fileUrl(name));
 }
 
 async function deleteFile(name) {
@@ -179,10 +187,16 @@ function showEditView() {
 }
 
 async function openEdit(name) {
+  var outdated = Router.guard();
   var res = await apiFetch('/admin/api/configs/' + activeSection + '/' + encodeURIComponent(name));
   if (!res) return;
   var data = await res.json();
-  if (data.error) { alert(data.error); return; }
+  if (outdated()) return;
+  if (data.error) {
+    alert(name + ': ' + data.error);
+    await Router.go(Router.path(activeSection), true);
+    return;
+  }
 
   activeFile = name;
   dirty = false;
@@ -192,11 +206,7 @@ async function openEdit(name) {
   editor.refresh();
 }
 
-backBtn.addEventListener('click', function() {
-  if (dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return;
-  dirty = false;
-  showListView();
-});
+backBtn.addEventListener('click', function() { Router.go(Router.path(activeSection)); });
 
 // ── Editor ────────────────────────────────────────────────────────────────
 function initEditor() {
@@ -229,9 +239,11 @@ async function saveFile() {
   saveBtn.disabled = true;
   saveLabel.textContent = 'Speichern…';
 
+  var outdated = Router.guard();
+  var section = activeSection;
   var content = editor.getValue();
   var res = await apiFetch(
-    '/admin/api/configs/' + activeSection + '/' + encodeURIComponent(activeFile),
+    '/admin/api/configs/' + section + '/' + encodeURIComponent(activeFile),
     { method: 'PUT', body: content, headers: { 'Content-Type': 'text/plain' } }
   );
   saveBtn.disabled = false;
@@ -240,12 +252,15 @@ async function saveFile() {
 
   var data = await res.json();
   if (!res.ok) {
+    if (outdated()) return;
     errorMsg.textContent = data.error || 'Unbekannter Fehler';
     show(errorAlert);
     return;
   }
 
-  if (activeSection === 'layers') await apiFetch('/admin/api/reload', { method: 'POST' });
+  if (section === 'layers') await apiFetch('/admin/api/reload', { method: 'POST' });
+  // Another file may be open by now; its changes are not saved
+  if (outdated()) return;
 
   dirty = false;
   successMsg.textContent = data.message;
@@ -273,5 +288,5 @@ function escHtml(s) {
 }
 
 // ── Start ─────────────────────────────────────────────────────────────────
-// loadSection('app') runs from admin_index.html once all admin scripts are loaded
+// Router.start() runs from admin_index.html once all admin scripts are loaded
 initEditor();

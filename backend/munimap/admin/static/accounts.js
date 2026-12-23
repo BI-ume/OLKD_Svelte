@@ -30,12 +30,6 @@ var Accounts = (function() {
     return out.join(' ');
   }
 
-  function confirmLeave() {
-    if (state.dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return false;
-    state.dirty = false;
-    return true;
-  }
-
   function showFieldErrors(form, r) {
     form.querySelectorAll('.form-group').forEach(function(g) { g.classList.remove('has-error'); });
     form.querySelectorAll('.field-error').forEach(function(el) { el.textContent = ''; });
@@ -71,11 +65,12 @@ var Accounts = (function() {
       return U.matches(q, [u.name, u.firstname, u.lastname, u.email, u.department]);
     }).map(function(u) {
       var self = u.id === currentUserId;
+      var url = Router.path('users', 'edit', u.id);
       var groups = u.groups.map(function(g) {
         return '<span class="chip">' + esc(g.name) + '</span>';
       }).join(' ');
       return '<tr data-id="' + u.id + '">' +
-        '<td><a href="#" data-action="edit">' + esc(u.name) + '</a>' + (self ? ' <span class="text-muted">(Sie)</span>' : '') + '</td>' +
+        '<td><a href="' + url + '">' + esc(u.name) + '</a>' + (self ? ' <span class="text-muted">(Sie)</span>' : '') + '</td>' +
         '<td>' + esc(fullName(u)) + '</td>' +
         '<td>' + esc(u.email) + '</td>' +
         '<td>' + esc(u.department) + '</td>' +
@@ -85,8 +80,8 @@ var Accounts = (function() {
           (u.locked ? '<button class="btn btn-default btn-xs" data-action="unlock">' + icon('unlock') + ' Entsperren</button>' : '') +
           '<button class="btn btn-default btn-xs" data-action="access" title="Geschützte Layer und Projekte dieses Benutzers">' +
             icon('key') + ' Zugriff</button>' +
-          '<button class="btn btn-default btn-xs" data-action="edit">' + icon('pencil') + ' Bearbeiten</button>' +
-          '<button class="btn btn-default btn-xs" data-action="duplicate">' + icon('copy') + ' Duplizieren</button>' +
+          '<a class="btn btn-default btn-xs" href="' + url + '">' + icon('pencil') + ' Bearbeiten</a>' +
+          '<a class="btn btn-default btn-xs" href="' + Router.path('users', 'duplicate', u.id) + '">' + icon('copy') + ' Duplizieren</a>' +
           '<button class="btn btn-danger btn-xs" data-action="delete"' + (self ? ' disabled title="Eigenes Konto"' : '') + '>' +
             icon('trash') + ' Löschen</button>' +
         '</td></tr>';
@@ -96,21 +91,17 @@ var Accounts = (function() {
       '<div class="accounts-flash hidden"></div>' +
       '<table class="table"><thead><tr>' +
         '<th>Benutzername</th><th>Name</th><th>E-Mail</th><th>Abteilung</th><th>Gruppen</th><th>Status</th>' +
-        '<th class="actions"><button class="btn btn-default btn-xs" id="add-user-btn">' + icon('plus') +
-          ' Benutzer hinzufügen</button></th>' +
+        '<th class="actions"><a class="btn btn-default btn-xs" href="' + Router.path('users', 'add') + '">' + icon('plus') +
+          ' Benutzer hinzufügen</a></th>' +
       '</tr></thead><tbody>' +
       (rows || '<tr><td colspan="7" class="text-muted">Keine Benutzer gefunden.</td></tr>') +
       '</tbody></table>';
 
-    U.view.querySelector('#add-user-btn').addEventListener('click', function() { openUserForm(null); });
     U.view.querySelectorAll('tr[data-id]').forEach(function(tr) {
       var user = state.users.find(function(u) { return u.id === Number(tr.dataset.id); });
       tr.querySelectorAll('[data-action]').forEach(function(el) {
-        el.addEventListener('click', function(e) {
-          e.preventDefault();
+        el.addEventListener('click', function() {
           var action = el.dataset.action;
-          if (action === 'edit') openUserForm(user.id);
-          if (action === 'duplicate') openUserForm(null, user.id);
           if (action === 'access') Protection.showAccess(user.id);
           if (action === 'unlock') unlockUser(user);
           if (action === 'delete') deleteUser(user);
@@ -165,8 +156,10 @@ var Accounts = (function() {
     var user = null;
     var source = null;
     if (userId != null || duplicateOf != null) {
-      var r = await U.api('GET', '/admin/api/users/' + (userId != null ? userId : duplicateOf));
-      if (!r || !r.ok) { U.flash((r && r.data.error) || 'Fehler beim Laden', 'error'); return; }
+      var outdated = Router.guard();
+      var r = await U.api('GET', '/admin/api/users/' + encodeURIComponent(userId != null ? userId : duplicateOf));
+      if (outdated()) return;
+      if (!r || !r.ok) { await U.openFailed('users', r); return; }
       if (userId != null) user = r.data.user; else source = r.data.user;
     }
     var values = user || source || { active: true };
@@ -234,10 +227,7 @@ var Accounts = (function() {
 
     var form = U.view.querySelector('form');
     form.addEventListener('input', function() { state.dirty = true; });
-    form.querySelector('[data-action="back"]').addEventListener('click', async function() {
-      if (!confirmLeave()) return;
-      await open('users');
-    });
+    form.querySelector('[data-action="back"]').addEventListener('click', function() { Router.go(Router.path('users')); });
     var unlockBtn = U.view.querySelector('#unlock-btn');
     if (unlockBtn) unlockBtn.addEventListener('click', async function() {
       var r = await U.api('POST', '/admin/api/users/' + user.id + '/unlock');
@@ -263,7 +253,7 @@ var Accounts = (function() {
       if (!r.ok) { U.flash(r.data.error, 'error'); return; }
       state.dirty = false;
       // Reopen as the saved user, so new users get their groups section
-      await openUserForm(r.data.user.id);
+      await Router.go(Router.path('users', 'edit', r.data.user.id), true);
       U.flash(r.data.message, 'success');
     });
 
@@ -287,15 +277,16 @@ var Accounts = (function() {
     var rows = state.groups.filter(function(g) {
       return U.matches(q, [g.name, g.title, g.description]);
     }).map(function(g) {
+      var url = Router.path('groups', 'edit', g.id);
       return '<tr data-id="' + g.id + '">' +
-        '<td><a href="#" data-action="edit">' + esc(g.name) + '</a>' +
+        '<td><a href="' + url + '">' + esc(g.name) + '</a>' +
           (g.isAdminGroup ? ' <span class="badge badge-protected">Admin-Gruppe</span>' : '') + '</td>' +
         '<td>' + esc(g.title) + '</td>' +
         '<td>' + esc(g.description) + '</td>' +
         '<td>' + g.users.length + '</td>' +
         '<td>' + g.layers.length + ' / ' + g.projects.length + '</td>' +
         '<td class="actions">' +
-          '<button class="btn btn-default btn-xs" data-action="edit">' + icon('pencil') + ' Bearbeiten</button>' +
+          '<a class="btn btn-default btn-xs" href="' + url + '">' + icon('pencil') + ' Bearbeiten</a>' +
           '<button class="btn btn-danger btn-xs" data-action="delete"' +
             (g.isAdminGroup ? ' disabled title="Die Admin-Gruppe kann nicht gelöscht werden"' : '') + '>' +
             icon('trash') + ' Löschen</button>' +
@@ -306,19 +297,16 @@ var Accounts = (function() {
       '<div class="accounts-flash hidden"></div>' +
       '<table class="table"><thead><tr>' +
         '<th>Name</th><th>Titel</th><th>Beschreibung</th><th>Mitglieder</th><th>Layer / Projekte</th>' +
-        '<th class="actions"><button class="btn btn-default btn-xs" id="add-group-btn">' + icon('plus') +
-          ' Gruppe hinzufügen</button></th>' +
+        '<th class="actions"><a class="btn btn-default btn-xs" href="' + Router.path('groups', 'add') + '">' + icon('plus') +
+          ' Gruppe hinzufügen</a></th>' +
       '</tr></thead><tbody>' +
       (rows || '<tr><td colspan="6" class="text-muted">Keine Gruppen gefunden.</td></tr>') +
       '</tbody></table>';
 
-    U.view.querySelector('#add-group-btn').addEventListener('click', function() { openGroupForm(null); });
     U.view.querySelectorAll('tr[data-id]').forEach(function(tr) {
       var group = state.groups.find(function(g) { return g.id === Number(tr.dataset.id); });
       tr.querySelectorAll('[data-action]').forEach(function(el) {
-        el.addEventListener('click', function(e) {
-          e.preventDefault();
-          if (el.dataset.action === 'edit') openGroupForm(group.id);
+        el.addEventListener('click', function() {
           if (el.dataset.action === 'delete') deleteGroup(group);
         });
       });
@@ -341,8 +329,10 @@ var Accounts = (function() {
   async function openGroupForm(groupId) {
     var group = null;
     if (groupId != null) {
-      var r = await U.api('GET', '/admin/api/groups/' + groupId);
-      if (!r || !r.ok) { U.flash((r && r.data.error) || 'Fehler beim Laden', 'error'); return; }
+      var outdated = Router.guard();
+      var r = await U.api('GET', '/admin/api/groups/' + encodeURIComponent(groupId));
+      if (outdated()) return;
+      if (!r || !r.ok) { await U.openFailed('groups', r); return; }
       group = r.data.group;
     }
     var values = group || {};
@@ -378,10 +368,7 @@ var Accounts = (function() {
 
     var form = U.view.querySelector('form');
     form.addEventListener('input', function() { state.dirty = true; });
-    form.querySelector('[data-action="back"]').addEventListener('click', async function() {
-      if (!confirmLeave()) return;
-      await open('groups');
-    });
+    form.querySelector('[data-action="back"]').addEventListener('click', function() { Router.go(Router.path('groups')); });
     form.addEventListener('submit', async function(e) {
       e.preventDefault();
       var body = {
@@ -396,7 +383,7 @@ var Accounts = (function() {
       showFieldErrors(form, r);
       if (!r.ok) { U.flash(r.data.error, 'error'); return; }
       state.dirty = false;
-      await openGroupForm(r.data.group.id);
+      await Router.go(Router.path('groups', 'edit', r.data.group.id), true);
       U.flash(r.data.message, 'success');
     });
 
@@ -434,19 +421,26 @@ var Accounts = (function() {
   // ── Section entry points (called by admin.js) ─────────────────────────────
   var TITLES = { users: 'Benutzer', groups: 'Gruppen' };
 
-  async function open(section) {
+  function open(section, action, id) {
+    if (action === 'list') return openList(section);
+    if (section === 'groups') return openGroupForm(action === 'edit' ? id : null);
+    return action === 'duplicate' ? openUserForm(null, id) : openUserForm(action === 'edit' ? id : null);
+  }
+
+  async function openList(section) {
     state.section = section;
     state.query = '';
     state.dirty = false;
     document.getElementById('search-input').value = '';
     U.hideSearch(false);
     U.setTitle(TITLES[section]);
+    var outdated = Router.guard();
     if (section === 'users') {
       await loadUsers();
-      renderUserList();
+      if (!outdated()) renderUserList();
     } else {
       await loadGroups();
-      renderGroupList();
+      if (!outdated()) renderGroupList();
     }
   }
 
@@ -460,7 +454,6 @@ var Accounts = (function() {
     sections: Object.keys(TITLES),
     open: open,
     search: search,
-    openGroup: openGroupForm,
     isDirty: function() { return state.dirty; },
     discard: function() { state.dirty = false; }
   };

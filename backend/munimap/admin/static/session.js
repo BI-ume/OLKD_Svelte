@@ -44,6 +44,8 @@ if (loginForm) {
 document.querySelectorAll('[data-logout]').forEach(function(link) {
   link.addEventListener('click', async function(e) {
     e.preventDefault();
+    // Ask before the session is gone; only the admin page has a router
+    if (window.Router && !Router.confirmLeave()) return;
     await fetch('/api/v1/auth/logout', { method: 'POST', headers: csrfHeaders() });
     window.location.reload();
   });

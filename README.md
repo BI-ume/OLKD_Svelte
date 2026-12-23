@@ -90,6 +90,27 @@ Open http://localhost:5173/app/default/ for the generic map app, or http://local
 
 Source code is mounted as volumes, so changes will hot-reload automatically.
 
+### ALKIS test database (optional)
+
+A plain `docker compose up` does not start the ALKIS database; add the profile `alkis`:
+
+```sh
+docker compose --profile alkis up
+```
+
+This also starts PostGIS on `127.0.0.1:5433` (database, user and password `alkis`). To start
+only the database, e.g. for `./start-dev.sh`: `docker compose up -d alkis-db`.
+
+Fill it once while it is running:
+
+```sh
+alkis-dev/import.sh
+```
+
+The import takes about 25 minutes and needs GDAL ≥ 3.8 with the NAS driver, psql, GNU parallel,
+git, make, curl and unzip on the host. It loads open data for Bielefeld plus made-up owners.
+Rerunning it rebuilds the database from scratch.
+
 ### Production
 
 ```sh

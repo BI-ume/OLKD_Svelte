@@ -308,18 +308,12 @@ function createLayerStore() {
 		},
 
 		/**
-		 * Get names of all visible layers (background + overlays)
+		 * Get names of all visible layers from top to bottom (overlays, then background)
 		 */
 		getVisibleLayerNames: (): string[] => {
 			const state = get({ subscribe });
 			const names: string[] = [];
 
-			// Add active background
-			if (state.activeBackgroundLayer) {
-				names.push(state.activeBackgroundLayer.name);
-			}
-
-			// Add visible overlays
 			state.overlayGroups.forEach((group) => {
 				group.layers.forEach((layer) => {
 					if (layer.visible) {
@@ -327,6 +321,10 @@ function createLayerStore() {
 					}
 				});
 			});
+
+			if (state.activeBackgroundLayer) {
+				names.push(state.activeBackgroundLayer.name);
+			}
 
 			return names;
 		},

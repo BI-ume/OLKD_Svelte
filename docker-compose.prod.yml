@@ -53,6 +53,17 @@ services:
       backend:
         condition: service_healthy
 
+  # MapFish Print server; templates in ./print (restart after changing them).
+  # Only for the backend: it fetches any URL it is asked to, so never publish its port.
+  munimap-print:
+    image: camptocamp/mapfish_print:3.30.11
+    restart: unless-stopped
+    environment:
+      # DIN A0 prints need the large heap
+      - JAVA_OPTS=-Xmx4096m -Djava.awt.headless=true
+    volumes:
+      - ./print:/usr/local/tomcat/webapps/ROOT/print-apps/munimap:ro
+
   # Optional: Add reverse proxy for SSL termination
   # nginx-proxy:
   #   image: nginx:alpine

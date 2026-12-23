@@ -53,6 +53,19 @@ services:
       backend:
         condition: service_healthy
 
+  # MapFish Print server; templates in ./print (restart after changing them).
+  # The port is only for start-dev.sh, 8888 belongs to the AngularJS setup. Keep it
+  # on localhost: the server fetches any URL it is asked to.
+  munimap-print:
+    image: camptocamp/mapfish_print:3.30.11
+    ports:
+      - "127.0.0.1:8889:8080"
+    environment:
+      # DIN A0 prints need the large heap
+      - JAVA_OPTS=-Xmx4096m -Djava.awt.headless=true
+    volumes:
+      - ./print:/usr/local/tomcat/webapps/ROOT/print-apps/munimap:ro
+
   # ALKIS database in the norGIS ALKIS-Import schema, built from NRW open data
   # (no owners) by alkis-dev/import.sh. Not started by a plain `docker compose up`:
   # `docker compose up -d alkis-db`. `docker compose down -v` deletes the import.

@@ -1,14 +1,21 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { mapStore, mapReady } from '$lib/stores/mapStore';
-	import { measureActive } from '$lib/stores/measureStore';
-	import { transform } from 'ol/proj';
+	import { measureActive, measureLayer as measureLayerStore } from '$lib/stores/measureStore';
+	import { sidebarShowPrint } from '$lib/stores/sidebarStore';
+	import {
+		formatArea,
+		formatLength,
+		formatPoint,
+		lineLength,
+		polygonArea,
+		segmentLabels
+	} from '$lib/measure';
 	import { Draw, Modify } from 'ol/interaction';
 	import { Vector as VectorSource } from 'ol/source';
 	import { Vector as VectorLayer } from 'ol/layer';
 	import { Circle as CircleStyle, Fill, Stroke, Style, Text } from 'ol/style';
 	import { LineString, Polygon, Point } from 'ol/geom';
-	import { getArea, getLength } from 'ol/sphere';
 	import Overlay from 'ol/Overlay';
 	import type { Map } from 'ol';
 	import type { EventsKey } from 'ol/events';
@@ -66,6 +73,16 @@
 		cleanup();
 	});
 
+	// While the print panel is open, clicks are for the print area: a click with an
+	// active tool would replace the measurement that is to be printed
+	$effect(() => {
+		const isPaused = $sidebarShowPrint;
+		draw?.setActive(!isPaused);
+		modify?.setActive(!isPaused);
+		// Pausing aborts an unfinished measurement
+		if (isPaused && measureSource?.isEmpty()) clearMeasurement();
+	});
+
 	function initMeasure() {
 		map = mapStore.getMap();
 		if (!map) return;
@@ -78,6 +95,7 @@
 			zIndex: Z_INDEX.MEASURE
 		});
 		map.addLayer(measureLayer);
+		measureLayerStore.set(measureLayer);
 
 		// Create layer for segment labels
 		segmentSource = new VectorSource();
@@ -98,6 +116,7 @@
 		}
 		measureSource = null;
 		measureLayer = null;
+		measureLayerStore.set(null);
 		segmentSource = null;
 		segmentLayer = null;
 	}
@@ -139,15 +158,13 @@
 		createMeasureTooltip();
 
 		clickListener = map.on('singleclick', (e) => {
+			if ($sidebarShowPrint) return;
 			const coord = e.coordinate;
-
-			// Transform to WGS84
-			const wgs84 = transform(coord, 'EPSG:25832', 'EPSG:4326');
-			const result = `${wgs84[1].toFixed(5)}°, ${wgs84[0].toFixed(5)}°`;
-			measureResult = result;
+			const { wgs84, utm } = formatPoint(coord);
+			measureResult = wgs84;
 
 			if (measureTooltipElement && measureTooltip) {
-				measureTooltipElement.innerHTML = `<strong>WGS84:</strong> ${result}<br><small>EPSG:25832: ${coord[1].toFixed(2)}, ${coord[0].toFixed(2)}</small>`;
+				measureTooltipElement.innerHTML = `<strong>WGS84:</strong> ${wgs84}<br><small>EPSG:25832: ${utm}</small>`;
 				measureTooltip.setPosition(coord);
 			}
 
@@ -176,8 +193,7 @@
 			sketch.getGeometry()?.on('change', (evt) => {
 				const geom = evt.target as LineString;
 				const coords = geom.getCoordinates();
-				const length = getLength(geom, { projection: 'EPSG:25832' });
-				const output = formatLength(length);
+				const output = formatLength(lineLength(coords));
 				measureResult = output;
 
 				if (measureTooltipElement && measureTooltip) {
@@ -186,7 +202,7 @@
 				}
 
 				// Update segment labels
-				updateSegmentLabels(coords, 'line');
+				updateSegmentLabels(coords);
 			});
 		});
 
@@ -197,7 +213,7 @@
 
 			// Finalize segment labels
 			const geom = e.feature.getGeometry() as LineString;
-			updateSegmentLabels(geom.getCoordinates(), 'line');
+			updateSegmentLabels(geom.getCoordinates());
 
 			createMeasureTooltip();
 		});
@@ -227,9 +243,7 @@
 			sketch.getGeometry()?.on('change', (evt) => {
 				const geom = evt.target as Polygon;
 				const coords = geom.getCoordinates()[0]; // outer ring
-				const area = getArea(geom, { projection: 'EPSG:25832' });
-				const circumference = getPolygonCircumference(geom);
-				const output = formatAreaWithCircumference(area, circumference);
+				const output = `${formatArea(polygonArea(geom))}<br><small>Umfang: ${formatLength(lineLength(coords))}</small>`;
 				measureResult = output;
 
 				if (measureTooltipElement && measureTooltip) {
@@ -238,7 +252,7 @@
 				}
 
 				// Update segment labels
-				updateSegmentLabels(coords, 'area');
+				updateSegmentLabels(coords);
 			});
 		});
 
@@ -249,7 +263,7 @@
 
 			// Finalize segment labels
 			const geom = e.feature.getGeometry() as Polygon;
-			updateSegmentLabels(geom.getCoordinates()[0], 'area');
+			updateSegmentLabels(geom.getCoordinates()[0]);
 
 			createMeasureTooltip();
 		});
@@ -259,44 +273,18 @@
 		modify = new Modify({ source: measureSource });
 		map.addInteraction(modify);
 	}
-
-	function getPolygonCircumference(polygon: Polygon): number {
-		const ring = polygon.getLinearRing(0);
-		if (!ring) return 0;
-		const line = new LineString(ring.getCoordinates());
-		return getLength(line, { projection: 'EPSG:25832' });
-	}
-
-	function updateSegmentLabels(coords: number[][], type: 'line' | 'area') {
+	function updateSegmentLabels(coords: number[][]) {
 		clearSegmentLabels();
-		if (!map || coords.length < 2) return;
+		if (!map) return;
 
-		for (let i = 0; i < coords.length - 1; i++) {
-			const start = coords[i];
-			const end = coords[i + 1];
-			const segmentLine = new LineString([start, end]);
-			const segmentLength = getLength(segmentLine, { projection: 'EPSG:25832' });
+		for (const { text, position } of segmentLabels(coords)) {
+			const label = document.createElement('div');
+			label.className = 'segment-label';
+			label.textContent = text;
 
-			// Only show label if segment is meaningful
-			if (segmentLength > 0.5) {
-				const midPoint = [
-					(start[0] + end[0]) / 2,
-					(start[1] + end[1]) / 2
-				];
-
-				const label = document.createElement('div');
-				label.className = 'segment-label';
-				label.textContent = formatLength(segmentLength);
-
-				const overlay = new Overlay({
-					element: label,
-					position: midPoint,
-					positioning: 'center-center'
-				});
-
-				map.addOverlay(overlay);
-				segmentOverlays.push(overlay);
-			}
+			const overlay = new Overlay({ element: label, position, positioning: 'center-center' });
+			map.addOverlay(overlay);
+			segmentOverlays.push(overlay);
 		}
 	}
 
@@ -355,26 +343,6 @@
 		map.addOverlay(measureTooltip);
 	}
 
-	function formatLength(length: number): string {
-		if (length > 1000) {
-			return (length / 1000).toFixed(2).replace('.', ',') + ' km';
-		}
-		return length.toFixed(2).replace('.', ',') + ' m';
-	}
-
-	function formatArea(area: number): string {
-		if (area > 10000) {
-			return (area / 10000).toFixed(2).replace('.', ',') + ' ha';
-		}
-		return area.toFixed(2).replace('.', ',') + ' m²';
-	}
-
-	function formatAreaWithCircumference(area: number, circumference: number): string {
-		const areaStr = formatArea(area);
-		const circumStr = formatLength(circumference);
-		return `${areaStr}<br><small>Umfang: ${circumStr}</small>`;
-	}
-
 	function clearMeasurement() {
 		measureSource?.clear();
 		measureResult = '';
@@ -425,6 +393,7 @@
 			<button
 				class="menu-item"
 				class:active={activeMode === 'point'}
+				disabled={$sidebarShowPrint}
 				onclick={() => selectMode('point')}
 			>
 				<svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -440,6 +409,7 @@
 			<button
 				class="menu-item"
 				class:active={activeMode === 'line'}
+				disabled={$sidebarShowPrint}
 				onclick={() => selectMode('line')}
 			>
 				<svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -453,6 +423,7 @@
 			<button
 				class="menu-item"
 				class:active={activeMode === 'area'}
+				disabled={$sidebarShowPrint}
 				onclick={() => selectMode('area')}
 			>
 				<svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -595,6 +566,11 @@
 		border-top: 1px solid #e0e0e0;
 		font-size: 13px;
 		font-family: monospace;
+	}
+
+	.menu-item:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 
 	/* Global tooltip styles */

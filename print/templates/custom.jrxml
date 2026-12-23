@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Custom page sizes: a page of the largest size (1000 x 1000 mm) with the map in its top left
+  corner. The request sets the map size, the backend crops the result (munimap/export.py).
+  The first band grows to the height of the map, so the footer follows directly below it.
+-->
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="custom" pageWidth="2835" pageHeight="2835" columnWidth="2795" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="0" uuid="a81f90ec-af24-4643-849a-7adafaf99a2f">
+    <parameter name="mapSubReportOutput" class="java.lang.String"/>
+    <parameter name="scale" class="java.lang.String"/>
+    <parameter name="attribution" class="java.lang.String"/>
+    <parameter name="mapWidth" class="java.lang.Integer"/>
+    <queryString>
+        <![CDATA[]]>
+    </queryString>
+    <variable name="footer" class="java.lang.String">
+        <variableExpression><![CDATA["Kartengrundlage: bielefeldKARTE © Amt für Geoinformation und Kataster (CC BY 4.0), OpenStreetMap (ODbL)   Aktualität: " + (new java.text.SimpleDateFormat("dd.MM.yyyy")).format(new java.util.Date()) + "   " + $P{scale}]]></variableExpression>
+    </variable>
+    <detail>
+        <band height="10" splitType="Stretch">
+            <subreport>
+                <reportElement x="0" y="0" width="2795" height="10" uuid="76be56f0-d946-49a5-995a-c066ecaddc30"/>
+                <subreportExpression><![CDATA[$P{mapSubReportOutput}]]></subreportExpression>
+            </subreport>
+        </band>
+        <!-- The same text in one, two or three lines, depending on the width -->
+        <band height="30" splitType="Stretch">
+            <textField>
+                <reportElement x="0" y="8" width="600" height="12" uuid="76be56f0-d946-49a5-995a-c066ecaddc31">
+                    <printWhenExpression><![CDATA[$P{mapWidth} >= 600]]></printWhenExpression>
+                </reportElement>
+                <textElement>
+                    <font size="7" />
+                </textElement>
+                <textFieldExpression><![CDATA[$V{footer}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement x="0" y="6" width="270" height="22" uuid="76be56f0-d946-49a5-995a-c066ecaddc32">
+                    <printWhenExpression><![CDATA[$P{mapWidth} >= 270 && $P{mapWidth} < 600]]></printWhenExpression>
+                </reportElement>
+                <textElement>
+                    <font size="5" />
+                </textElement>
+                <textFieldExpression><![CDATA[$V{footer}]]></textFieldExpression>
+            </textField>
+            <textField>
+                <reportElement x="0" y="3" width="102" height="27" uuid="76be56f0-d946-49a5-995a-c066ecaddc33">
+                    <printWhenExpression><![CDATA[$P{mapWidth} < 270]]></printWhenExpression>
+                </reportElement>
+                <textElement>
+                    <font size="4" />
+                </textElement>
+                <textFieldExpression><![CDATA[$V{footer}]]></textFieldExpression>
+            </textField>
+        </band>
+        <band height="8" splitType="Stretch">
+            <printWhenExpression><![CDATA[!$P{attribution}.isEmpty() && $P{mapWidth} >= 270]]></printWhenExpression>
+            <textField textAdjust="StretchHeight">
+                <reportElement x="0" y="0" width="2795" height="8" uuid="76be56f0-d946-49a5-995a-c066ecaddc40"/>
+                <textElement>
+                    <font size="6" />
+                </textElement>
+                <textFieldExpression><![CDATA[$P{attribution}]]></textFieldExpression>
+            </textField>
+        </band>
+        <band height="6" splitType="Stretch">
+            <printWhenExpression><![CDATA[!$P{attribution}.isEmpty() && $P{mapWidth} < 270]]></printWhenExpression>
+            <textField textAdjust="StretchHeight">
+                <reportElement x="0" y="0" width="2795" height="6" uuid="76be56f0-d946-49a5-995a-c066ecaddc41"/>
+                <textElement>
+                    <font size="4" />
+                </textElement>
+                <textFieldExpression><![CDATA[$P{attribution}]]></textFieldExpression>
+            </textField>
+        </band>
+    </detail>
+</jasperReport>

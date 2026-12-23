@@ -1,4 +1,7 @@
 import { writable, derived, get } from 'svelte/store';
+import { layerStore, visibleLayerNames } from './layerStore';
+import { attributionLines, isPrintable, mapSection, plainAttributions } from '$lib/printPage';
+import type { PrintFeature } from '$lib/printVector';
 
 export type PageLayout = string; // e.g. 'a4-portrait', 'a3-landscape', 'custom'
 export type OutputFormat = 'pdf' | 'png';
@@ -157,14 +160,17 @@ function createPrintStore() {
 		},
 
 		/**
-		 * Submit print job
+		 * Submit print job. `center` is the centre of the printed map section,
+		 * `layers` the layer names from top to bottom, `vectorLayers` the features of
+		 * those that are vector layers. `annotations` are printed on top of them all.
 		 */
 		submitPrint: async (
-			bbox: [number, number, number, number],
+			center: [number, number],
 			layers: string[],
 			opacities: Record<string, number> = {},
 			srs: number = 25832,
-			drawFeatures: string | null = null
+			vectorLayers: Record<string, PrintFeature[]> = {},
+			annotations: PrintFeature[] = []
 		): Promise<void> => {
 			const state = get({ subscribe });
 			const { settings } = state;
@@ -178,16 +184,17 @@ function createPrintStore() {
 						'Content-Type': 'application/json'
 					},
 					body: JSON.stringify({
-						bbox,
+						center,
 						srs,
 						scale: settings.scale,
 						outputFormat: settings.outputFormat,
-						mimetype: settings.outputFormat === 'pdf' ? 'application/pdf' : 'image/png',
 						pageLayout: settings.layout,
 						pageSize: [settings.pageSize.width, settings.pageSize.height],
+						attributionLines: attributionLines(get(printAttributions), settings.pageSize),
 						layers,
 						opacities,
-						...(drawFeatures ? { drawFeatures: JSON.parse(drawFeatures) } : {})
+						vectorLayers,
+						annotations
 					})
 				});
 
@@ -207,8 +214,8 @@ function createPrintStore() {
 					}
 				}));
 
-				// Start polling for status (max 2 minutes)
-				const MAX_POLL_ATTEMPTS = 120;
+				// Start polling for status (max 5 minutes: A0 takes over a minute per layer)
+				const MAX_POLL_ATTEMPTS = 300;
 				let pollCount = 0;
 				pollInterval = setInterval(async () => {
 					pollCount++;
@@ -298,3 +305,24 @@ export const printSettings = derived(printStore, ($s) => $s.settings);
 export const printStatus = derived(printStore, ($s) => $s.status);
 export const printJob = derived(printStore, ($s) => $s.job);
 export const printError = derived(printStore, ($s) => $s.error);
+
+/** Attributions of the visible layers that can be printed, the background first */
+export const printAttributions = derived(
+	[layerStore, visibleLayerNames],
+	([$layers, $visible]) => {
+		const layers = [
+			...$layers.backgroundLayers,
+			...$layers.overlayGroups.flatMap((group) => group.layers)
+		];
+		return plainAttributions(layers.filter((l) => $visible.has(l.name) && isPrintable(l)));
+	}
+);
+
+/** The map section for the current page and layers, in mm */
+export const printMapSection = derived(
+	[printSettings, printAttributions],
+	([$settings, $attributions]) => mapSection($settings.pageSize, $attributions)
+);
+
+/** Centre of the print area on the map, set by PrintPreview; null while the panel is closed */
+export const printCenter = writable<[number, number] | null>(null);

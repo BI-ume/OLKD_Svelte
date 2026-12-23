@@ -1,8 +1,12 @@
 <script lang="ts">
-	import { sidebarStore } from '$lib/stores/sidebarStore';
+	import { sidebarStore, sidebarIsOpen, SIDEBAR_WIDTH } from '$lib/stores/sidebarStore';
 	import { mapStore } from '$lib/stores/mapStore';
 	import { layerStore } from '$lib/stores/layerStore';
-	import { drawStore, drawFeatureCount, drawLayerVisible } from '$lib/stores/drawStore';
+	import { drawStore, drawLayerVisible } from '$lib/stores/drawStore';
+	import { measureLayer } from '$lib/stores/measureStore';
+	import { printFeatures, printMeasurement, type PrintFeature } from '$lib/printVector';
+	import VectorLayer from 'ol/layer/Vector';
+	import type { Extent } from 'ol/extent';
 	import { appConfig } from '$lib/stores/configStore';
 	import {
 		printStore,
@@ -10,6 +14,8 @@
 		printStatus,
 		printJob,
 		printError,
+		printCenter,
+		printMapSection,
 		MIN_SCALE,
 		MAX_SCALE,
 		MIN_PAGE_SIZE,
@@ -125,21 +131,42 @@
 	}
 
 	async function handlePrint() {
-		const map = mapStore.getMap();
-		if (!map) return;
-
-		const view = map.getView();
-		const extent = view.calculateExtent(map.getSize());
-		const bbox: [number, number, number, number] = [
-			extent[0], extent[1], extent[2], extent[3]
-		];
+		const center = $printCenter;
+		if (!center) return;
 
 		const layers = layerStore.getVisibleLayerNames();
 		const opacities = layerStore.getLayerOpacities();
-		const drawGeoJSON = ($drawFeatureCount > 0 && $drawLayerVisible)
-			? drawStore.exportGeoJSON()
-			: null;
-		await printStore.submitPrint(bbox, layers, opacities, 25832, drawGeoJSON);
+
+		const extent = printExtent(center);
+		const resolution = mapStore.getView()?.getResolution() ?? 1;
+		const vectorLayers: Record<string, PrintFeature[]> = {};
+		for (const name of layers) {
+			const olLayer = layerStore.getLayerByName(name)?.olLayer;
+			if (olLayer instanceof VectorLayer) {
+				vectorLayers[name] = printFeatures(olLayer, extent, resolution);
+			}
+		}
+		const drawLayer = $drawLayerVisible ? drawStore.getLayer() : null;
+		const annotations = [
+			...($measureLayer ? printMeasurement($measureLayer, extent, resolution) : []),
+			...(drawLayer ? printFeatures(drawLayer, extent, resolution) : [])
+		];
+		await printStore.submitPrint(center, layers, opacities, 25832, vectorLayers, annotations);
+	}
+
+	function printExtent(center: [number, number]): Extent {
+		const width = ($printMapSection.width * $printSettings.scale) / 2000;
+		const height = ($printMapSection.height * $printSettings.scale) / 2000;
+		return [center[0] - width, center[1] - height, center[0] + width, center[1] + height];
+	}
+
+	/** Move the map so that the whole print area is visible. */
+	function showPrintArea() {
+		if (!$printCenter) return;
+		mapStore.getMap()?.getView().fit(printExtent($printCenter), {
+			padding: [50, 50, 50, ($sidebarIsOpen ? SIDEBAR_WIDTH : 0) + 50],
+			duration: 400
+		});
 	}
 
 	function handleDownload() {
@@ -153,6 +180,7 @@
 	);
 
 	let isValid = $derived(
+		$printMapSection.fits &&
 		$printSettings.scale > 0 &&
 		$printSettings.pageSize.width >= MIN_PAGE_SIZE &&
 		$printSettings.pageSize.height >= MIN_PAGE_SIZE
@@ -170,7 +198,12 @@
 	<div class="print-content">
 		<!-- Paper size slider + orientation toggle -->
 		<div class="form-group">
-			<label class="form-label">Seitengröße</label>
+			<label class="form-label">
+				Seitengröße
+				{#if isCustomLayout}
+					<span class="custom-label">Benutzerdefiniert</span>
+				{/if}
+			</label>
 			<div class="size-selector" class:is-custom={isCustomLayout}>
 				{#if availableSizes.length > 1}
 					<input
@@ -214,9 +247,6 @@
 						<div class="page-icon landscape"></div>
 						<span>Querformat</span>
 					</button>
-					{#if isCustomLayout}
-						<span class="custom-label">Benutzerdefiniert</span>
-					{/if}
 				</div>
 			</div>
 		</div>
@@ -292,6 +322,17 @@
 			</div>
 		</div>
 
+		<button class="show-area-btn" onclick={showPrintArea} title="Karte zum Druckbereich bewegen">
+			Auf Druckbereich zoomen
+		</button>
+
+		{#if !$printMapSection.fits}
+			<div class="status status-error">
+				Die Quellenangaben lassen auf dieser Seite zu wenig Platz für die Karte. Bitte wählen Sie
+				eine größere Seite oder weniger Themen.
+			</div>
+		{/if}
+
 		<!-- Submit -->
 		<button
 			class="submit-btn"
@@ -340,6 +381,20 @@
 </div>
 
 <style>
+	.show-area-btn {
+		padding: 8px 24px;
+		background: white;
+		border: 1px solid #ccc;
+		border-radius: 4px;
+		font-size: 13px;
+		color: #333;
+		cursor: pointer;
+	}
+
+	.show-area-btn:hover {
+		background: #f5f5f5;
+	}
+
 	.print-panel {
 		display: flex;
 		flex-direction: column;
@@ -444,7 +499,7 @@
 	.size-labels {
 		display: flex;
 		justify-content: space-between;
-		padding: 0 10px; /* approximate thumb half-width offset */
+		padding: 0; /* approximate thumb half-width offset */
 		margin-top: -4px;
 	}
 
@@ -521,7 +576,10 @@
 		font-size: 11px;
 		color: #9e9e9e;
 		font-style: italic;
-		margin-left: auto;
+		float: inline-end;
+		text-transform: none;
+		letter-spacing: normal;
+		font-weight: normal;
 	}
 
 	.size-separator {

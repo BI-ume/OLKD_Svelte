@@ -52,6 +52,8 @@ if [ -z "$DATABASE_URL" ]; then
 fi
 # ALKIS dev database (docker compose up -d alkis-db; alkis-dev/import.sh)
 export ALKIS_DATABASE_URL="${ALKIS_DATABASE_URL-postgresql://alkis:alkis@localhost:5433/alkis}"
+# Print server (docker compose up -d munimap-print)
+export MAPFISH_PRINT_URL="${MAPFISH_PRINT_URL-http://localhost:8889}"
 FLASK_APP=munimap.app:create_app FLASK_ENV=development python -m flask run --host=0.0.0.0 --port=8080 &
 FLASK_PID=$!
 cd ..

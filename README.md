@@ -53,6 +53,7 @@ OLKD_Svelte/
 │   │   ├── tours/                # Help tours (default.yaml, ...)
 │   │   └── static_geojson/       # Static GeoJSON files
 │   └── Dockerfile
+├── print/                        # MapFish Print config and page templates
 ├── Dockerfile                    # Frontend Dockerfile (multi-stage)
 ├── docker-compose.yml            # Development setup
 ├── docker-compose.prod.yml       # Production setup
@@ -83,6 +84,7 @@ docker compose up
 This starts:
 - Flask API on http://localhost:8080
 - SvelteKit dev server on http://localhost:5173
+- MapFish Print server for the backend (restart `munimap-print` after changing `print/`)
 
 Open http://localhost:5173/app/default/ for the generic map app, or http://localhost:5173/app/transport/ for the ÖPNV transport app.
 
@@ -120,6 +122,8 @@ docker compose down -v
 ./start-dev.sh
 ```
 
+Printing also needs `docker compose up -d munimap-print`.
+
 ### Frontend Only (with external backend)
 
 ```sh
@@ -147,6 +151,7 @@ FLASK_APP=munimap.app:create_app flask run --host=0.0.0.0 --port=8080
   layers by their configured name
 - `GET /proxy/sensorthings/<hash>/<layer_name>/...` - SensorThings proxy
 - `GET /static_geojson/<filename>` - Static GeoJSON files
+- `POST /export/map`, `GET /export/map/<id>/status`, `/export/map/<id>/download` - Print jobs
 - `GET /health` - Health check
 - `/api/v1/auth/...` - Login, logout, current user, password change and recovery
 - `/api/v1/settings/...` - Saved map profiles of the logged-in user (profiles saved by the
@@ -292,6 +297,7 @@ out of the repository.
 | `PUBLIC_URL` | Base URL for links in password recovery mails |
 | `ADMIN_GROUP` | Group whose members administrate and see all protected layers and projects (default `mm_admin`) |
 | `MAX_INVALID_LOGIN_ATTEMPTS` | Failed logins before an account is locked (default `3`) |
+| `MAPFISH_PRINT_URL` | MapFish Print server (default `http://munimap-print:8080`, the compose service) |
 | `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_USE_TLS`, `MAIL_USE_SSL`, `MAIL_DEFAULT_SENDER` | Outgoing mail; without `MAIL_SERVER`, mails are only logged |
 
 To try password recovery locally without a mail server: request a link at

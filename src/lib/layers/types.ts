@@ -333,6 +333,7 @@ export interface AppHeaderConfig {
 	/** Name of the help tour file; the backend falls back to the default tour */
 	tour?: string;
 	tooltipDelay?: number;
+	/** Offer "Kein Hintergrund" in the background selection (default: true) */
 	showNoBackground?: boolean;
 	showLogin?: boolean;
 }

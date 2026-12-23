@@ -2,7 +2,7 @@ app:
     title: 'bielefeldGEOCLIENT'
     headerLogoLink: 'https://bielefeld01.de/geo/portal/onlinekarten.php'
     tooltipDelay: 50
-    showNoBackground: false
+    showNoBackground: true
     showLogin: true
     hideMetadata: true
     sidebar:

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { layerStore, backgroundLayers, activeBackground } from '$lib/stores/layerStore';
+	import { appConfig } from '$lib/stores/configStore';
 	import type { Layer } from '$lib/layers/Layer';
 	import { slide } from 'svelte/transition';
 
@@ -28,7 +29,7 @@
 			<polyline points="6 9 12 15 18 9"></polyline>
 		</svg>
 		<h3 class="section-title">Hintergrund</h3>
-		<span class="active-name">{$activeBackground?.title || ''}</span>
+		<span class="active-name">{$activeBackground?.title ?? 'Kein Hintergrund'}</span>
 	</button>
 	{#if !isCollapsed}
 	<div class="background-grid" transition:slide={{ duration: 200 }}>
@@ -47,6 +48,17 @@
 				<span class="item-title">{layer.title}</span>
 			</button>
 		{/each}
+		{#if $appConfig?.app?.showNoBackground !== false}
+			<button
+				class="background-item"
+				class:active={!$activeBackground}
+				onclick={() => layerStore.setActiveBackground(null)}
+				title="Kein Hintergrund"
+			>
+				<span class="preview-image"></span>
+				<span class="item-title">Kein Hintergrund</span>
+			</button>
+		{/if}
 	</div>
 	{/if}
 </section>

@@ -161,15 +161,15 @@ function createLayerStore() {
 		},
 
 		/**
-		 * Set the active background layer
+		 * Set the active background layer, or null for no background
 		 */
-		setActiveBackground: (layer: Layer): void => {
+		setActiveBackground: (layer: Layer | null): void => {
 			update((state) => {
 				// Hide all backgrounds
 				state.backgroundLayers.forEach((l) => l.setVisible(false));
 
 				// Show selected
-				layer.setVisible(true);
+				layer?.setVisible(true);
 
 				return {
 					...state,

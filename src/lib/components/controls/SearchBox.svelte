@@ -273,7 +273,8 @@
 			bind:this={inputElement}
 			type="text"
 			class="search-input"
-			placeholder="Adresse suchen..."
+			placeholder="Suche Adresse | Thema | Gemarkung"
+			title="Suche Adresse | Thema | Gemarkung/Liegenschaft"
 			value={$searchStore.query}
 			oninput={handleInput}
 			onfocus={handleFocus}
@@ -404,6 +405,7 @@
 		background: white;
 		box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 		outline: none;
+		text-overflow: ellipsis;
 	}
 
 	.search-input:focus {

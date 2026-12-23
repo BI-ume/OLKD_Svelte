@@ -13,6 +13,7 @@
 import { get } from 'svelte/store';
 import { mapStore } from '$lib/stores/mapStore';
 import { layerStore, activeBackground, overlayGroups } from '$lib/stores/layerStore';
+import { appConfig } from '$lib/stores/configStore';
 import { SensorThings } from '$lib/layers/SensorThings';
 import { toCompactIso, fromCompactIso, timeWindow } from '$lib/utils/time';
 import { syncFromLayer } from '$lib/stores/timeSeriesStore';
@@ -43,6 +44,7 @@ export interface GroupState {
 export interface MapState {
 	center?: [number, number];
 	zoom?: number;
+	/** null is no background */
 	activeBackground?: string | null;
 	/** Overlay groups in display order. */
 	groups?: GroupState[];
@@ -90,6 +92,16 @@ export function getMapState(): MapState {
 	};
 }
 
+/**
+ * Restore "no background", unless the project does not offer it: the user could
+ * not have chosen it there, e.g. in a profile whose background no longer exists.
+ */
+export function removeBackground(): void {
+	if (get(appConfig)?.app?.showNoBackground !== false) {
+		layerStore.setActiveBackground(null);
+	}
+}
+
 export interface ApplyMapStateOptions {
 	/** Skip the view; UrlSync applies position itself once the map exists. */
 	skipView?: boolean;
@@ -113,6 +125,8 @@ export function applyMapState(state: MapState, options: ApplyMapStateOptions = {
 
 	if (state.activeBackground) {
 		layerStore.setActiveBackgroundByName(state.activeBackground);
+	} else if (state.activeBackground === null) {
+		removeBackground();
 	}
 
 	if (!state.groups) {

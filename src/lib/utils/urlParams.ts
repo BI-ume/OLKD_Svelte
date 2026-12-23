@@ -1,5 +1,5 @@
 import { layerStore } from '$lib/stores/layerStore';
-import { applyTimeSeriesState, type MapState } from '$lib/mapState';
+import { applyTimeSeriesState, removeBackground, type MapState } from '$lib/mapState';
 import type { Layer } from '$lib/layers/Layer';
 import type { UrlSyncMode } from '$lib/layers/types';
 
@@ -109,6 +109,12 @@ function applyLayerTime(layer: Layer, time: string | undefined): void {
 }
 
 /**
+ * Stands for "no background" in place of the background's name. A `layers`
+ * parameter without any background keeps the default one.
+ */
+const NO_BACKGROUND = 'none';
+
+/**
  * Encode a map state into the compact `layers` parameter.
  *
  * This is the lossy half of the split: `map` mode keeps only what is visible,
@@ -118,8 +124,8 @@ function applyLayerTime(layer: Layer, time: string | undefined): void {
 export function serializeLayersParam(state: MapState, mode: UrlSyncMode): string | null {
 	const entries: string[] = [];
 
-	if (state.activeBackground) {
-		entries.push(state.activeBackground);
+	if (state.activeBackground !== undefined) {
+		entries.push(state.activeBackground ?? NO_BACKGROUND);
 	}
 
 	if (mode === 'map') {
@@ -219,7 +225,9 @@ export function applyUrlLayerState(): { zoom: number; x: number; y: number } | n
 
 		// First plain token (no parens) is the background layer
 		const bgToken = tokens.find((t) => t.content === undefined);
-		if (bgToken) {
+		if (bgToken?.name === NO_BACKGROUND) {
+			removeBackground();
+		} else if (bgToken) {
 			layerStore.setActiveBackgroundByName(bgToken.name);
 		}
 
@@ -302,9 +310,13 @@ export function applyUrlLayerState(): { zoom: number; x: number; y: number } | n
 			});
 
 			// First entry may be a background layer
-			const firstLayer = layerStore.getLayerByName(parsedLayers[0].name);
-			if (firstLayer?.isBackground) {
-				layerStore.setActiveBackgroundByName(parsedLayers[0].name);
+			if (parsedLayers[0].name === NO_BACKGROUND) {
+				removeBackground();
+				parsedLayers.shift();
+			}
+			const firstName = parsedLayers[0]?.name;
+			if (firstName && layerStore.getLayerByName(firstName)?.isBackground) {
+				layerStore.setActiveBackgroundByName(firstName);
 			}
 
 			// Hide all overlays first
